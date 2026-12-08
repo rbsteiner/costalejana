@@ -21,7 +21,11 @@ This shifts the main selection criterion. The question is not "which language do
 - Parameters exposed through `AudioProcessorValueTreeState` are automatable and MIDI mappable from the host.
 - Most DSP reference material (books, papers, forums) is in C/C++.
 - A very large amount of public JUCE code exists, so the agent is comfortable with it.
-- Free tier covers personal use.
+- Licensing (JUCE 9): dual licence, AGPLv3 or the commercial JUCE 9 EULA. Two options for Costalejana:
+  - **AGPLv3**: Costalejana is licensed under AGPLv3, and anyone who receives the plugin must be able to get its source under the same terms. No EULA to accept.
+  - **JUCE 9 EULA**: no obligation to share the source; the EULA terms must be accepted and checked against the intended use.
+- Neither option dictates repository visibility: under AGPLv3, source obligations apply only when the plugin is distributed to others, or when a modified version is offered for use over a network (AGPLv3 section 13, not applicable to a local plugin).
+- Decision pending: to be taken before the first push to a remote repository.
 
 ### Option B: nice-plug (Rust)
 
@@ -78,3 +82,7 @@ For risk 3 (limited review):
 
 - The agent repeatedly produces code that fails the modernisation tooling and the friction outweighs the benefit.
 - nice-plug (or another Rust framework) reaches clear maturity and the author wants to learn Rust as a goal in itself.
+
+## Revisions
+
+- 2026-12-08: licensing note corrected for JUCE 9 (decision pending).

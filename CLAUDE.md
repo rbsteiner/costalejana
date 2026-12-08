@@ -36,6 +36,7 @@ Source of truth, in this order:
 - CMake only. No Projucer, no `.jucer` files.
 - C++20. RAII, `std::unique_ptr` for ownership, standard containers, `constexpr`, `[[nodiscard]]`, `noexcept` on the audio path.
 - No owning raw pointers. No `new`/`delete` in project code.
+  - Exception: JUCE factory functions that return owning raw pointers (`createPluginFilter`, `createEditor`), marked with NOLINT and a comment.
 - No deprecated APIs. Warnings, including deprecation warnings, are errors.
 - `clang-tidy` and the formatter must pass. No `NOLINT` without approval.
 - No new dependencies (libraries, submodules, tools, GitHub Actions) without approval.

@@ -33,7 +33,7 @@ input ---------->+--> sum to mono --> pre-diffusion --> (+) --> FDN tank (8 line
 - Input: mono or stereo. Output: always stereo.
 - Supported layouts: mono in / stereo out, stereo in / stereo out. This keeps the plugin host-agnostic (Ableton Live always feeds stereo; other hosts may feed mono).
 - The wet path is mono to stereo: input channels are summed to mono before the tank. Stereo width comes from decorrelated output taps of the FDN.
-- The dry path keeps the original channel layout and is never processed (product principle 5).
+- The dry path is never processed (product principle 5): stereo input keeps its channels as they are; mono input is copied to both output channels at unity gain (no pan law attenuation).
 
 ### 1.3 Components
 
@@ -365,7 +365,8 @@ Approval is always a human decision. The agent may run the script only when the 
 ### 4.5 Real-time safety
 
 - Debug build compiled with Clang RealtimeSanitizer (`-fsanitize=realtime`) and `processBlock` marked as a real-time context. Any allocation, lock or blocking call inside it fails the run.
-- Open point: confirm whether Apple Clang supports it or Homebrew LLVM is needed. If neither works in the toolchain, fall back to a test-only allocation counter (override global `new`/`delete` in the test binary and assert zero allocations during `processBlock`).
+- Apple Clang does not support `-fsanitize=realtime` (checked with Apple Clang 17). RealtimeSanitizer runs with Homebrew LLVM (verified with 23.1.7), used only by the `rtsan` CMake preset and for `clang-tidy`/`clang-format`; Apple Clang remains the default compiler.
+- In addition, and on every toolchain, the test binary overrides global `new`/`delete` with an allocation counter and asserts zero allocations during `processBlock`.
 
 ### 4.6 Commands
 
@@ -392,11 +393,11 @@ A slice is done when:
 
 | Slice | Content | Criteria introduced |
 |---|---|---|
-| 0. Walking skeleton | Pass-through plugin, build, test harness, CI, pluginval, loads in Live | B1, B8, B9 (layouts only), B11, P2, H1, H2, H3, S1, S7 |
+| 0. Walking skeleton | Pass-through plugin with the six user parameters (2.2) declared but without DSP effect (output is always dry, Mix ignored), build, test harness, CI, pluginval, loads in Live | B1, B8, B9 (layouts only), B11, P2, H1, H2, H3, S1, S7 |
 | 1. Delay line + feedback | Basic loop with smoothing | B6, S3 (basic), S5, S6 |
 | 2. Pre-diffusion + FDN tank | The reverb itself | B2, B9 (decorrelation), B10 (RT60), S4 |
 | 3. Pitch shifter | Grain shifter, tested alone | B5, B10 (pitch) |
 | 4. Shimmer loop + loop chain | Shifter in the loop, HPF, Tone, saturation, DC blocker | S2, S3 (full), B7 |
 | 5. Freeze | Freeze behaviour and transitions | B3, B4 |
-| 6. Macros + dev mode | User parameters, curves, snapshots, tuning sessions | H4, C3 |
+| 6. Macros + dev mode | Macro curves, dev mode, snapshots, tuning sessions | H4, C3 |
 | 7. Polish | Auto gain, final tuning, reference renders | P1, C1, C2 |
