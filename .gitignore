@@ -20,3 +20,12 @@ Temporary Items
 # Claude Code local files
 .claude/.cc-writes
 .claude/settings.local.json
+
+# Build output (all CMake presets build under build/<preset>)
+build/
+
+# Local CMake overrides
+CMakeUserPresets.json
+
+# Tooling caches (clangd and similar)
+.cache/
