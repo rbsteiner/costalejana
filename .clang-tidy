@@ -53,4 +53,7 @@ Checks: >
 
 WarningsAsErrors: '*'
 HeaderFilterRegex: '.*/(src|tests|tools)/.*'
+# Fetched dependencies live under build/ and can contain their own src/ folder
+# (Catch2 does), which the filter above would match.
+ExcludeHeaderFilterRegex: '.*/build/.*'
 ...
