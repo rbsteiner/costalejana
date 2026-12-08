@@ -1,0 +1,402 @@
+# SPEC.md: Costalejana (v0.3)
+
+> Product definition: `docs/PRODUCT.md`. Framework decision: `docs/adr/001-framework.md`.
+>
+> Structure of this document:
+> 1. Signal architecture
+> 2. Parameters and macro mappings
+> 3. Acceptance criteria
+> 4. Test strategy
+>
+> All numeric values marked *indicative* are starting points to be tuned by ear. Final values are recorded here once approved by the author.
+
+---
+
+## 1. Signal architecture
+
+### 1.1 Overview
+
+```
+                 +----------------------------- dry (stereo, untouched) ------------------------------+
+                 |                                                                                     v
+input ---------->+--> sum to mono --> pre-diffusion --> (+) --> FDN tank (8 lines) --+--> stereo taps --> wet chain --> [Mix] --> output
+(mono or stereo)     (Freeze: input fades out)           ^                           |                   (auto gain,      (stereo)
+                                                          |                           v                    soft limiter)
+                                                          +---- loop chain <---- shimmer path
+                                                               (HPF, Tone tilt,     (granular pitch shifter,
+                                                                saturation,          1 or 2 voices,
+                                                                DC blocker)          amount = Shimmer)
+```
+
+### 1.2 Bus layout
+
+- Input: mono or stereo. Output: always stereo.
+- Supported layouts: mono in / stereo out, stereo in / stereo out. This keeps the plugin host-agnostic (Ableton Live always feeds stereo; other hosts may feed mono).
+- The wet path is mono to stereo: input channels are summed to mono before the tank. Stereo width comes from decorrelated output taps of the FDN.
+- The dry path keeps the original channel layout and is never processed (product principle 5).
+
+### 1.3 Components
+
+#### Input stage
+- Sum to mono: `(L + R) * 0.5` for stereo input; mono input used as is.
+- Freeze input gate: a smoothed gain that fades the tank input to zero when Freeze engages and back when it releases. Fade time follows Space (see 1.4).
+
+#### Pre-diffusion
+- A short chain of allpass filters (*indicative:* 4 stages, delays of a few milliseconds, mutually prime lengths).
+- Purpose: smear transients before they enter the tank, so percussive input does not produce audible discrete echoes.
+- Diffusion amount driven by Space (section 2).
+
+#### FDN tank
+- 8 delay lines with mutually prime lengths, defined in milliseconds and converted to samples at the current sample rate.
+- Mixing matrix: 8x8 Hadamard (orthogonal, normalised). This guarantees energy preservation at unity loop gain, which makes Freeze stable by construction.
+- Delay lengths scale with Space (*indicative:* tens of milliseconds at minimum Space, a few hundred at maximum).
+- Each delay line read with interpolation (needed for modulation).
+- Modulation: slow, smoothed noise (seeded, deterministic) applied to a subset of delay lengths to avoid metallic resonances. Depth driven by Space.
+- Output: two different linear combinations of the 8 lines feed the left and right wet outputs (decorrelated taps).
+
+#### Shimmer path (inside the feedback loop)
+- Takes the tank output, pitch-shifts it and feeds it back into the tank input together with the unshifted feedback.
+- Pitch shifter: two-grain delay-line granular shifter with overlapping Hann windows (constant-sum crossfade). Zero latency. Its grainy artefacts are an intended part of the sound (product principle 1).
+- *Indicative* grain size: 50 to 100 ms.
+- Interval modes:
+  - Octave: one voice at +12 semitones.
+  - Fifth: one voice at +7 semitones.
+  - Octave + Fifth: two voices in parallel (+12 and +7), summed with gain compensation.
+- Shimmer amount: crossfade between unshifted and shifted feedback (section 2).
+
+#### Loop chain (inside the feedback loop, after the shimmer path)
+In this order:
+1. **High-pass filter, fixed** (*indicative:* around 100 Hz). Prevents low-end build-up. Not user-controllable in v1.
+2. **Tone tilt**: low cut and high cut moving together, driven by Tone.
+3. **Soft saturation** (`tanh` or similar). Adds warmth and acts as a safety net against runaway loop gain.
+4. **DC blocker.**
+
+#### Wet output chain
+- Automatic gain compensation: keeps perceived wet level roughly constant across Space and Shimmer settings.
+- Soft limiter on the wet signal: output never exceeds -0.1 dBFS.
+
+#### Mix
+- Equal-power crossfade between dry and wet.
+- At Mix = 100% the output is wet only (return track use).
+
+### 1.4 Freeze behaviour
+
+When Freeze engages:
+1. Tank input fades to zero.
+2. Shimmer path fades out of the loop: the frozen pad holds still and does not keep rising (author decision: "frozen means frozen").
+3. Loop gain goes to unity (lossless FDN).
+4. Tone tilt and the fixed HPF are bypassed inside the loop with a crossfade. Rationale: any filter left in a lossless loop keeps removing energy and the frozen pad would slowly darken or thin out. The content is already filtered when it is captured.
+5. Soft saturation and DC blocker stay active (they only act on excess level and DC).
+
+Transition time for all of the above follows Space: near-instant (*indicative:* about 20 ms) at minimum Space, slow (*indicative:* about 2 s) at maximum. Always click-free.
+
+When Freeze releases, the steps reverse with the same transition time, and the pad decays naturally according to the current settings.
+
+The dry signal is unaffected by Freeze: the musician can keep playing over the frozen pad.
+
+### 1.5 General requirements
+
+- **Sample rates:** 44.1 kHz to 96 kHz. All times defined in milliseconds or seconds, never in samples.
+- **Block sizes:** any block size the host provides, including variable sizes.
+- **Latency:** zero reported latency.
+- **Parameter smoothing:** every user parameter is smoothed (*indicative:* 20 to 50 ms) so that any control movement is click-free.
+- **Determinism:** all randomness uses fixed seeds. Same settings and same input produce the same output.
+- **Real-time safety:** no memory allocation, no locks, no I/O, no exceptions and no logging on the audio thread. All buffers are allocated in `prepareToPlay`, sized for the maximum supported sample rate and delay lengths.
+- **Denormals:** denormal protection enabled for the audio thread (flush-to-zero).
+
+### 1.6 Decision log
+
+| # | Decision | Rationale | Alternatives kept for later |
+|---|---|---|---|
+| D1 | FDN tank (8 lines, Hadamard) | Lossless at unity gain, so Freeze is stable by construction; Space scales cleanly from room to infinite | Dattorro plate (see experiments) |
+| D2 | Two-grain granular pitch shifter | Zero latency, cheap, works on chords; grainy character is desired | Phase vocoder, PSOLA |
+| D3 | Shimmer inside the feedback loop | Intervals accumulate over time, which is the core of the shimmer sound | Shimmer as a parallel path (no accumulation) |
+| D4 | Freeze holds still (shimmer out of loop) | Matches the product: Freeze holds the current pad | Endless rising freeze |
+| D5 | Mono-to-stereo wet path | Width comes from decorrelated taps; half the CPU of true stereo; standard for pad-oriented reverbs | True stereo-to-stereo (see experiments) |
+| D6 | Saturation inside the loop | Character and safety net in one component | Hard clipping, no saturation |
+
+### 1.7 Experiments backlog (not v1)
+
+- **Dattorro plate tank** as an alternative character, compared by ear against the FDN.
+- **True stereo-to-stereo** wet path, if the mono-to-stereo image proves limiting.
+
+---
+
+## 2. Parameters and macro mappings
+
+### 2.1 Two layers of parameters
+
+- **User parameters** (section 2.2): the controls defined in PRODUCT.md. The only parameters exposed to the host in release builds. Automatable and mappable with the host's MIDI mapping.
+- **Internal parameters** (section 2.3): the raw DSP values. Never set directly by the user in release builds; they are computed from the user parameters through **macro mappings** (section 2.4).
+
+In **dev builds** (section 2.5) the internal parameters are also exposed, so they can be tuned by ear.
+
+### 2.2 User parameters
+
+Parameter IDs are a public contract: hosts store automation and sessions by ID. **Once released (even to the author's own Live sessions), an ID never changes.** Display names may change.
+
+| ID | Name | Type | Range | Default | Display | Notes |
+|---|---|---|---|---|---|---|
+| `space` | Space | float | 0 to 1 | 0.60 | 0 to 100 % | Macro, see 2.4 |
+| `shimmer` | Shimmer | float | 0 to 1 | 0.40 | 0 to 100 % | Macro, see 2.4 |
+| `tone` | Tone | float | 0 to 1 | 0.50 | 0 to 100 % (50 % = neutral) | Macro, see 2.4 |
+| `mix` | Mix | float | 0 to 1 | 0.35 | 0 to 100 % | Equal-power dry/wet. Default suits insert use |
+| `interval` | Interval | choice | Octave, Fifth, Octave + Fifth | Octave | Choice name | Changes crossfaded, never switched abruptly |
+| `freeze` | Freeze | bool | off, on | off | Off / On | Transition time follows Space |
+
+All float parameters are smoothed (section 1.5).
+
+### 2.3 Internal parameters
+
+| ID | Meaning | Range (*indicative*) | Unit |
+|---|---|---|---|
+| `int_decay` | Reverb decay time (RT60) | 0.8 to 60 | s |
+| `int_size` | Scale factor applied to FDN delay lengths | 0.15 to 1.0 | factor |
+| `int_diffusion` | Pre-diffusion allpass gain | 0.4 to 0.75 | gain |
+| `int_mod_depth` | Modulation depth of FDN delay lengths | 0 to 2 | ms |
+| `int_mod_rate` | Modulation speed | 0.05 to 1 | Hz |
+| `int_shimmer_amount` | Share of pitch-shifted signal in the feedback | 0 to 0.8 | ratio |
+| `int_grain_size` | Pitch shifter grain size | 30 to 150 | ms |
+| `int_tilt_lowcut` | Tone tilt low cut frequency | 20 to 400 | Hz |
+| `int_tilt_highcut` | Tone tilt high cut frequency | 1500 to 16000 | Hz |
+| `int_hpf` | Fixed loop high-pass frequency | 40 to 200 | Hz |
+| `int_saturation_drive` | Loop saturation drive | 0 to 1 | amount |
+| `int_freeze_time` | Freeze transition time | 0.02 to 2 | s |
+
+Decay is specified as RT60 (time for the reverb to fall by 60 dB) rather than as a raw feedback gain. The loop gain per line is derived from RT60 and the current delay lengths. Rationale: RT60 is meaningful to a musician and directly measurable in tests.
+
+### 2.4 Macro mappings
+
+Each macro drives one or more internal parameters through a **curve**. Curves are **data, not code**: each one is a breakpoint table (macro value to internal value) interpolated between points, defined in a single source file (`MacroCurves`). Tuning a macro means editing a table, never touching DSP code.
+
+Starting curves (*indicative*, five breakpoints at macro 0, 0.25, 0.5, 0.75, 1). These are replaced by the values found in the tuning sessions (2.6).
+
+**Space**
+
+| Space | `int_decay` (s) | `int_size` | `int_diffusion` | `int_mod_depth` (ms) | `int_freeze_time` (s) |
+|---|---|---|---|---|---|
+| 0.00 | 0.8 | 0.15 | 0.45 | 0.1 | 0.02 |
+| 0.25 | 2.5 | 0.35 | 0.55 | 0.3 | 0.15 |
+| 0.50 | 6 | 0.55 | 0.65 | 0.6 | 0.5 |
+| 0.75 | 15 | 0.80 | 0.70 | 1.0 | 1.0 |
+| 1.00 | 60 | 1.00 | 0.75 | 1.5 | 2.0 |
+
+**Shimmer**
+
+| Shimmer | `int_shimmer_amount` |
+|---|---|
+| 0.00 | 0.0 |
+| 0.25 | 0.1 |
+| 0.50 | 0.3 |
+| 0.75 | 0.5 |
+| 1.00 | 0.8 |
+
+**Tone** (0.5 is neutral)
+
+| Tone | `int_tilt_lowcut` (Hz) | `int_tilt_highcut` (Hz) |
+|---|---|---|
+| 0.00 (dark) | 20 | 1500 |
+| 0.25 | 40 | 4000 |
+| 0.50 | 80 | 8000 |
+| 0.75 | 180 | 12000 |
+| 1.00 (bright) | 400 | 16000 |
+
+**Fixed internal values** (not driven by any macro in v1, tuned once by ear): `int_grain_size` (*indicative* 80 ms), `int_hpf` (*indicative* 100 Hz), `int_saturation_drive` (*indicative* 0.3), `int_mod_rate` (*indicative* 0.3 Hz).
+
+### 2.5 Dev mode
+
+- Enabled by a CMake option: `COSTALEJANA_DEV_MODE=ON`. Off by default. Release builds never contain dev parameters.
+- In dev mode:
+  - All internal parameters (2.3) are exposed to the host as extra parameters, prefixed `DEV`.
+  - A `dev_override` switch selects the source of internal values: **macros** (computed from user parameters, as in release) or **manual** (taken directly from the DEV parameters).
+  - A **"Snapshot"** button writes the current values of all user and internal parameters to a timestamped JSON file in a fixed folder (for example `~/Music/Costalejana/snapshots/`). File writing happens on the message thread, never on the audio thread.
+- The generic JUCE editor is enough for dev mode; no custom interface needed.
+
+Snapshot format (example):
+
+```json
+{
+  "timestamp": "2026-12-10T21:14:03",
+  "label": "space_050_drone",
+  "user": { "space": 0.5, "shimmer": 0.4, "tone": 0.5, "mix": 0.35, "interval": "Octave", "freeze": false },
+  "internal": { "int_decay": 7.2, "int_size": 0.6, "int_diffusion": 0.66, "int_mod_depth": 0.7, "...": "..." }
+}
+```
+
+### 2.6 Tuning protocol
+
+Goal: replace the indicative curves with curves chosen by ear. Done in short sessions once the DSP slices are working.
+
+**Before each session**
+- Headphones, at moderate and constant volume. Reverb tails tire the ear fast; stop after 30 to 40 minutes.
+- Three fixed reference sources, always the same: a sustained drone (e.g. Volca Modular), a single strummed guitar chord, and a short percussive sound (to check diffusion).
+- Mix at 100 % while tuning the wet sound, so the dry does not mask it.
+
+**For each macro, one session**
+1. Set `dev_override` to manual.
+2. For each anchor point (0, 0.25, 0.5, 0.75, 1), adjust the related internal parameters until the sound matches the intent for that point (table below). Take a snapshot labelled with the macro and point.
+3. Check the in-between: switch to macros mode, sweep the macro slowly from 0 to 1 and listen for jumps, dead zones or sudden changes. Note any.
+
+**Intent for each anchor point** (to be refined by the author)
+
+| Point | Space | Shimmer | Tone |
+|---|---|---|---|
+| 0 | Small room, short, barely a tail | No shimmer at all | Very dark, muffled |
+| 0.25 | Medium room | A hint of an octave in the tail | Warm |
+| 0.5 | Large hall, long tail | Clear shimmer, still subordinate to the reverb | Neutral |
+| 0.75 | Huge space, tail over 10 s | Shimmer dominant, rising clearly | Bright |
+| 1 | Endless, almost frozen | Maximum climb, still musical and never harsh | Very bright, airy, never piercing |
+
+**After each session**
+- Snapshots are turned into the curve tables in 2.4 (the author can bring them to a review session to fit the curves).
+- Sweeps that revealed jumps get extra breakpoints at the problem area.
+- Approved curves are recorded in this document and become the baseline for the reference renders used in testing (section 4).
+
+## 3. Acceptance criteria
+
+Every criterion has an ID, a measurable condition and the way it is verified. **Auto** means an automated test (section 4). **Ear** means the author listens and approves. Thresholds marked *indicative* may be adjusted after the first measurements, and the change is recorded here.
+
+Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
+
+### 3.1 Safety (S)
+
+| ID | Criterion | Verified |
+|---|---|---|
+| S1 | Output never contains NaN or Inf, for any parameter combination and any test signal (including silence, impulses, full-scale noise and full-scale sine). Checked with a seeded random sweep over the parameter space. | Auto |
+| S2 | With Mix at 100 %, output peak never exceeds -0.1 dBFS. (With Mix below 100 % the dry signal passes untouched, so total level is the host's responsibility.) | Auto |
+| S3 | No runaway: with Space and Shimmer at 1 and Freeze off, after the input stops, the short-term RMS never rises more than 1 dB above its level 2 s after the input stopped, over 120 s. | Auto |
+| S4 | With Freeze off, after the input stops, output falls below -100 dBFS within 2 x RT60 of the current setting (plus 1 s margin). | Auto |
+| S5 | Processing silence does not cost more than 1.5 x the time of processing a normal signal (no denormal CPU spikes). | Auto |
+| S6 | DC offset: mean of the output over 10 s is below 1e-4. | Auto |
+| S7 | No allocation, lock or blocking call on the audio thread (RealtimeSanitizer clean in debug renders, if available on the toolchain; see 4.5). | Auto |
+
+### 3.2 Behaviour (B)
+
+| ID | Criterion | Verified |
+|---|---|---|
+| B1 | Dry integrity: with Mix at 0, output equals input within 1e-6 per sample (null test). | Auto |
+| B2 | Decay: with Shimmer at 0, measured RT60 is within ±20 % of `int_decay` at Space anchors 0, 0.25, 0.5 and 0.75; at Space 1, RT60 is at least 30 s. | Auto |
+| B3 | Freeze hold: with Freeze on, short-term RMS stays within ±1 dB over 60 s, and spectral centroid drifts less than 10 % (the pad does not keep rising). | Auto |
+| B4 | Freeze engage and release are click-free at Space 0, 0.5 and 1. | Auto (click detector) + Ear |
+| B5 | Shimmer pitch: with a 220 Hz sine input and Shimmer above 0, the wet spectrum shows a peak at 440 Hz (Octave), 329.6 Hz (Fifth) or both (Octave + Fifth), within ±1 % in frequency. | Auto |
+| B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. | Auto (click detector) |
+| B7 | Changing Interval while sound is playing produces no click. | Auto (click detector) |
+| B8 | Determinism: two renders with the same input, settings and build are bit-identical. | Auto |
+| B9 | Bus layouts: mono in / stereo out and stereo in / stereo out both work. Wet left and right are decorrelated: correlation coefficient below 0.5 for a noise input. | Auto |
+| B10 | Sample rates 44.1, 48, 88.2 and 96 kHz: RT60 within ±10 % of the 48 kHz value, and B5 holds at every rate. | Auto |
+| B11 | Block size independence: renders with block sizes 1, 32, 128, 1024 and a seeded random variable size differ by less than 1e-6 per sample. | Auto |
+
+### 3.3 Performance (P)
+
+| ID | Criterion | Verified |
+|---|---|---|
+| P1 | CPU: worst case (Octave + Fifth, Space 1, Shimmer 1) uses less than 3 % of one core at 48 kHz with 128-sample blocks, Release build, on the author's Mac. Measured as render time: 60 s of audio rendered in under 1.8 s. *Indicative.* | Auto (local only, not in CI) |
+| P2 | Reported latency is zero. | Auto |
+
+### 3.4 Host integration (H)
+
+| ID | Criterion | Verified |
+|---|---|---|
+| H1 | Passes pluginval at strictness level 8. | Auto |
+| H2 | State round trip: saving and reloading restores every user parameter exactly. | Auto |
+| H3 | Loads in Ableton Live 12; all user parameters appear, can be automated and can be mapped with MIDI Map mode. | Ear (manual check) |
+| H4 | In release builds, no DEV parameter is visible to the host. | Auto |
+
+### 3.5 Character (C)
+
+| ID | Criterion | Verified |
+|---|---|---|
+| C1 | Reference renders (section 4.4) are approved by the author by ear. | Ear |
+| C2 | No setting produces a harsh, piercing or painful sound (PRODUCT.md, success criteria). | Ear |
+| C3 | Sweeping each macro from 0 to 1 has no audible jumps or dead zones. | Ear |
+
+---
+
+## 4. Test strategy
+
+### 4.1 Layers
+
+| Layer | What it checks | Tool | Runs |
+|---|---|---|---|
+| Unit tests | Individual DSP components in isolation | Catch2 v3 | Every build, CI |
+| Render tests | The whole processor, rendering audio offline and measuring it | Render harness + metrics (4.3) | Every build, CI |
+| Approval tests | Sound has not changed unexpectedly against approved references | Render harness + reference metrics (4.4) | Every build, CI |
+| Real-time safety | No allocations, locks or blocking calls on the audio thread | RealtimeSanitizer (4.5) | Debug build, CI if available |
+| Plugin validation | Host compatibility, state, parameters, threading | pluginval | CI |
+| Listening | Character, musicality | The author's ears | Per slice |
+
+Rule of thumb: **tests protect safety and behaviour; the ear decides character.** A test never claims something "sounds good".
+
+### 4.2 Unit tests (examples)
+
+- Delay line: reading at delay N returns the sample written N samples earlier; interpolated reads are continuous.
+- Hadamard matrix: orthogonal (energy in equals energy out, within float tolerance).
+- Grain shifter: a sine at f comes out with its main peak at f x ratio; output stays bounded.
+- Filters: response at cutoff within tolerance of -3 dB.
+- Macro curves: interpolation hits every breakpoint exactly and is monotonic where the table is monotonic.
+
+### 4.3 Render harness and metrics
+
+A console executable (`costalejana-render`) that instantiates the processor without any host, feeds it a test signal with a given parameter script and block size, and writes the output (WAV) plus measured metrics (JSON).
+
+**Test signals**
+- Generated in code, deterministic: silence, impulse, 220 Hz sine, seeded pink noise, sine sweep.
+- Recorded by the author, stored in `tests/fixtures/`: a drone, a single guitar chord, a short percussive hit. Short (about 10 s), mono, 48 kHz.
+
+**Metrics** (shared library used by render and approval tests)
+- Peak, windowed RMS, DC mean, NaN/Inf check.
+- RT60 by Schroeder backward integration.
+- Spectral peaks and spectral centroid (FFT).
+- Click detector: flags sample-to-sample jumps and short bursts of high-frequency energy well above the local baseline.
+- Inter-channel correlation.
+- Processing time.
+
+### 4.4 Approval tests (reference renders)
+
+Similar to snapshot testing in web development:
+
+1. A fixed set of scenarios (fixture x settings) is rendered.
+2. The first time, the author listens to each render. If approved, its metrics are stored in `tests/reference/` as JSON (the WAV is kept locally for listening, not committed if large).
+3. On every later run, the new metrics are compared against the approved ones with tolerances.
+4. If a scenario drifts outside tolerance, the test fails with "sound changed, needs listening". The author listens to the new render and either approves it (`scripts/approve.sh <scenario>`, which updates the reference) or treats it as a regression.
+
+Approval is always a human decision. The agent may run the script only when the author explicitly asks.
+
+### 4.5 Real-time safety
+
+- Debug build compiled with Clang RealtimeSanitizer (`-fsanitize=realtime`) and `processBlock` marked as a real-time context. Any allocation, lock or blocking call inside it fails the run.
+- Open point: confirm whether Apple Clang supports it or Homebrew LLVM is needed. If neither works in the toolchain, fall back to a test-only allocation counter (override global `new`/`delete` in the test binary and assert zero allocations during `processBlock`).
+
+### 4.6 Commands
+
+- `scripts/test.sh`: configures, builds and runs every automated layer locally (unit, render, approval, RT safety, pluginval).
+- `ctest` from the build directory runs unit, render and approval tests.
+- Exact CMake presets are defined in the walking skeleton slice.
+
+### 4.7 Continuous integration
+
+- GitHub Actions on a macOS runner: configure, build (Release and Debug), run unit, render and approval tests, run pluginval, run RT safety checks if the toolchain supports them.
+- P1 (CPU) is not checked in CI: runner hardware varies. It is measured locally on the author's Mac.
+- Cost note: macOS runner minutes are expensive on private repositories. The repository is intended to be public, where standard runners are free; check current GitHub pricing before making it private.
+
+### 4.8 Definition of done (per slice)
+
+A slice is done when:
+1. All automated tests pass, locally and in CI.
+2. The acceptance criteria relevant to the slice (4.9) are covered by tests.
+3. No new compiler or clang-tidy warnings.
+4. The author has listened to the result and approved any changed reference renders.
+5. If the agent made a significant mistake during the slice, it is noted in `docs/PROCESS.md`: what happened, how it was detected, what changed in the instructions or tests to prevent it.
+
+### 4.9 Criteria per slice
+
+| Slice | Content | Criteria introduced |
+|---|---|---|
+| 0. Walking skeleton | Pass-through plugin, build, test harness, CI, pluginval, loads in Live | B1, B8, B9 (layouts only), B11, P2, H1, H2, H3, S1, S7 |
+| 1. Delay line + feedback | Basic loop with smoothing | B6, S3 (basic), S5, S6 |
+| 2. Pre-diffusion + FDN tank | The reverb itself | B2, B9 (decorrelation), B10 (RT60), S4 |
+| 3. Pitch shifter | Grain shifter, tested alone | B5, B10 (pitch) |
+| 4. Shimmer loop + loop chain | Shifter in the loop, HPF, Tone, saturation, DC blocker | S2, S3 (full), B7 |
+| 5. Freeze | Freeze behaviour and transitions | B3, B4 |
+| 6. Macros + dev mode | User parameters, curves, snapshots, tuning sessions | H4, C3 |
+| 7. Polish | Auto gain, final tuning, reference renders | P1, C1, C2 |
