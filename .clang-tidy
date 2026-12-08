@@ -56,4 +56,9 @@ HeaderFilterRegex: '.*/(src|tests|tools)/.*'
 # Fetched dependencies live under build/ and can contain their own src/ folder
 # (Catch2 does), which the filter above would match.
 ExcludeHeaderFilterRegex: '.*/build/.*'
+
+CheckOptions:
+  # Catch2's CHECK and REQUIRE expand to do-while(false). do-while loops
+  # written in project code are still flagged.
+  cppcoreguidelines-avoid-do-while.IgnoreMacros: true
 ...

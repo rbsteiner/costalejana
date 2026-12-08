@@ -54,3 +54,6 @@ target_link_libraries(Costalejana
 # Warnings, deprecations included, fail the build (ADR-001). This also covers
 # the JUCE module sources, which compile inside this target.
 set_target_properties(Costalejana PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+
+enable_testing()
+add_subdirectory(tests)
