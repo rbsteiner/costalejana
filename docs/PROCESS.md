@@ -20,6 +20,9 @@
 - Apple Clang 17 does not support RealtimeSanitizer; Homebrew LLVM 23 does. Used only for the rtsan preset and lint tools.
 - JUCE requires owning raw pointers in `createPluginFilter` and `createEditor`. Documented as the only exception to the no-`new` rule, with NOLINT and a comment.
 
+### Tools added
+- clangd-lsp plugin (Claude Code) with Apple clangd 17, matching Apple Clang. `.clangd` points it at `build/debug/compile_commands.json` (clangd does not search `build/<preset>/`). clangd also runs clang-tidy from `.clang-tidy` with Apple's older check set, so the editor may show fewer findings than `scripts/lint.sh`, which remains the official lint.
+
 ### Process notes (author side)
 - Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
 
