@@ -16,3 +16,7 @@ Icon?
 Network Trash Folder
 Temporary Items
 .apdisk
+
+# Claude Code local files
+.claude/.cc-writes
+.claude/settings.local.json
