@@ -1,1 +1,26 @@
 # PROCESS
+
+## Slice 0: walking skeleton (running notes)
+
+### Spec issues found by the agent during planning
+- SPEC 4.9 placed user parameters in slice 6, while H2 and H3 (slice 0) require them. Fixed: parameters declared in slice 0 without DSP effect.
+- SPEC 1.2 said the dry path keeps the original channel layout, which is impossible with mono in / stereo out. Fixed: mono is copied to both channels at unity gain.
+- ADR-001 claimed "free tier covers personal use"; JUCE 9 is dual licensed (AGPLv3 or EULA). Fixed: both options documented, decision pending before first push.
+
+### Agent mistakes
+- SPEC 1.2: the agent resolved a contradiction by adding a line instead of rewriting the contradicting one. Detected by the author in diff review. Lesson: when fixing a contradiction, check that the old statement is gone, not just that the new one is there.
+
+### Agent improvements over the author's proposals
+- Kept `cppcoreguidelines-pro-bounds-pointer-arithmetic` against the author's suggestion, proposing `std::span` in `src/dsp/` so pointer arithmetic lives only at the JUCE boundary. Accepted: better design and easier testing.
+- Corrected its own ADR licensing text before presenting it (AGPL obligations apply to recipients, not "must publish").
+- Corrected the author's proposed licensing sentence with AGPLv3 section 13 (network use), noting it does not apply to a local plugin.
+
+### Constraints discovered
+- Apple Clang 17 does not support RealtimeSanitizer; Homebrew LLVM 23 does. Used only for the rtsan preset and lint tools.
+- JUCE requires owning raw pointers in `createPluginFilter` and `createEditor`. Documented as the only exception to the no-`new` rule, with NOLINT and a comment.
+
+### Process notes (author side)
+- Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
+
+### Usage
+- Not measured yet (close-slice will measure the session).
