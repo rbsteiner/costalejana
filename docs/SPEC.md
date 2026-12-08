@@ -372,7 +372,7 @@ Approval is always a human decision. The agent may run the script only when the 
 
 - `scripts/test.sh`: configures, builds and runs every automated layer locally (unit, render, approval, RT safety, pluginval).
 - `ctest` from the build directory runs unit, render and approval tests.
-- Exact CMake presets are defined in the walking skeleton slice.
+- Presets: `debug`, `release`, `live` (RelWithDebInfo; the only preset that copies the VST3 to the user's plugin folder, for testing in Live) and `rtsan` (4.5). Rationale in ADR-002.
 
 ### 4.7 Continuous integration
 

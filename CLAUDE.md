@@ -38,6 +38,7 @@ Source of truth, in this order:
 - No owning raw pointers. No `new`/`delete` in project code.
   - Exception: JUCE factory functions that return owning raw pointers (`createPluginFilter`, `createEditor`), marked with NOLINT and a comment.
 - No deprecated APIs. Warnings, including deprecation warnings, are errors.
+- If `-Wconversion` or narrowing warnings start to need many `static_cast`s to silence them, stop and tell the author instead of adding more.
 - `clang-tidy` and the formatter must pass. No `NOLINT` without approval.
 - No new dependencies (libraries, submodules, tools, GitHub Actions) without approval.
 
