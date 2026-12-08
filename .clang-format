@@ -1,0 +1,13 @@
+---
+# Formatting for project code. Allman braces and 4-space indent follow the
+# JUCE look, so project code and JUCE examples read alike.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+BreakBeforeBraces: Allman
+PointerAlignment: Left
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+...

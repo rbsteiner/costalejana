@@ -1,0 +1,56 @@
+---
+# Static analysis for project code only (src/, tests/, tools/). JUCE and other
+# third-party code is never linted. Every disabled check below says why.
+Checks: >
+  -*,
+  bugprone-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-identifier-length,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -readability-math-missing-parentheses,
+  -bugprone-easily-swappable-parameters,
+  -modernize-use-trailing-return-type,
+  -readability-uppercase-literal-suffix
+
+# Why each check is disabled:
+#
+# readability-magic-numbers, cppcoreguidelines-avoid-magic-numbers (alias):
+#   DSP code is made of coefficients (0.5 for a mono sum, filter constants,
+#   window shapes). Naming each one hurts readability. Tunable values live in
+#   MacroCurves and times are converted from ms, which is where the real rule
+#   ("no hardcoded sample counts") is enforced: by review and by tests.
+#
+# readability-identifier-length:
+#   DSP code mirrors textbook formulas (x, y, n, g, a0, b1). Renaming them makes
+#   the code harder to check against the reference it implements.
+#
+# cppcoreguidelines-pro-bounds-constant-array-index:
+#   Flags every array[i] with a runtime index and asks for gsl::at, which is a
+#   new dependency. Delay lines and the Hadamard matrix index arrays in every
+#   sample. Bounds are covered by unit tests and sanitizers instead.
+#
+# readability-math-missing-parentheses:
+#   Forces parentheses in a * b + c. Filter equations are written that way in
+#   every reference; the extra parentheses add noise, not clarity.
+#
+# bugprone-easily-swappable-parameters:
+#   Almost every DSP function takes several floats (frequency, Q, gain, sample
+#   rate). The check would fire on nearly all of them. Swapped arguments are
+#   caught by unit tests on each component.
+#
+# modernize-use-trailing-return-type:
+#   Style preference ("auto f() -> int") with no safety benefit. JUCE does not
+#   use it either.
+#
+# readability-uppercase-literal-suffix:
+#   Asks for 0.5F instead of 0.5f. The check exists to avoid confusing l with 1;
+#   lowercase f has no such ambiguity and is the JUCE convention.
+
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(src|tests|tools)/.*'
+...
