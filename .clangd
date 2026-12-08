@@ -1,0 +1,5 @@
+# clangd (editor language server). It only looks for compile_commands.json in
+# the source tree and in build/, not in build/<preset>/, so point it at the
+# debug preset.
+CompileFlags:
+  CompilationDatabase: build/debug
