@@ -10,3 +10,37 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Dependencies.cmake)
+
+# Plugin identity. Manufacturer code, plugin code and bundle ID are stored by
+# hosts in saved sessions: changing them breaks every existing Live set.
+juce_add_plugin(Costalejana
+    PRODUCT_NAME "Costalejana"
+    COMPANY_NAME "Steinermagenta"
+    BUNDLE_ID "com.steinermagenta.costalejana"
+    PLUGIN_MANUFACTURER_CODE Stmg
+    PLUGIN_CODE Cstj
+    FORMATS VST3
+    VST3_CATEGORIES Fx Reverb
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+)
+
+target_sources(Costalejana
+    PRIVATE
+        src/plugin/PluginProcessor.cpp
+)
+
+target_compile_definitions(Costalejana
+    PUBLIC
+        # No VST2 version ever existed, so the VST3 must not claim its ID.
+        JUCE_VST3_CAN_REPLACE_VST2=0
+)
+
+target_link_libraries(Costalejana
+    PRIVATE
+        juce::juce_audio_processors
+    PUBLIC
+        juce::juce_recommended_config_flags
+)
