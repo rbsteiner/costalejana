@@ -34,9 +34,10 @@ Status is one of: `pass` (automated test name as evidence), `manual` (the author
 
 ## 5. Measure usage
 
-- Run `bunx ccusage@20.1.2 session --json` and extract **only** the most recent session for this project: total tokens and cost. Filter the output; do not read it in full.
+- A slice may span several sessions (for example, after restarting Claude Code). Measure all of them, not only the last one.
+- Run `bunx ccusage@20.1.2 session --json` and extract **only** the sessions of this project whose activity falls between the base commit (step 1) and now: tokens and cost per session, and the total. Filter the output; do not read it in full. Check the field names on one entry before filtering.
 - Subagent usage may or may not be included depending on how logs are stored; say which, if you can tell.
-- **Never estimate usage yourself.** If the command fails or the session cannot be identified, write `not measured` and the reason.
+- **Never estimate usage yourself.** If the command fails, or the sessions cannot be attributed to this project and time range, write `not measured` and the reason.
 - ccusage is an approved development tool, not a project dependency.
 
 ## 6. Ask the author
@@ -55,7 +56,7 @@ Draft it with this template and show it to the author. Be factual and brief; no 
 
 - Date: YYYY-MM-DD
 - Commits: <base>..<head> (<count> commits)
-- Usage: <tokens> tokens, <cost> (ccusage) | /usage: <start> to <end> (author, optional)
+- Usage: <tokens> tokens, <cost> (ccusage, <n> sessions) | /usage: <start> to <end> (author, optional)
 - Biggest context consumers: <what loaded the context most, if known>
 - Acceptance criteria: <n> pass, <n> manual, <n> pending (<IDs pending and why>)
 - Spec issues found: <contradictions or errors in the docs found during the slice, or "none">
