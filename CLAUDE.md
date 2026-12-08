@@ -53,6 +53,7 @@ Inside `processBlock` and everything it calls:
 - `src/dsp/`: DSP components in plain C++, no JUCE dependency where possible, unit-testable in isolation.
 - `src/plugin/`: JUCE processor, parameters, editor, state.
 - `tests/unit/`, `tests/render/`: tests.
+- `tests/unit/plugin/`: tests of the JUCE processor, parameters and state (not isolated DSP, not renders).
 - `tests/fixtures/`: input audio. Do not modify.
 - `tests/reference/`: approved reference metrics. Do not modify.
 - `tools/render/`: offline render harness.
@@ -86,7 +87,7 @@ Inside `processBlock` and everything it calls:
 
 Filled in during slice 0:
 
-- Configure and build: `TODO`
+- Configure and build: `cmake --preset debug && cmake --build --preset debug`
 - Run all tests: `scripts/test.sh`
 - Run pluginval: `TODO`
 - Render a scenario: `TODO`

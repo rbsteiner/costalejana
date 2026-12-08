@@ -15,6 +15,7 @@
 - Kept `cppcoreguidelines-pro-bounds-pointer-arithmetic` against the author's suggestion, proposing `std::span` in `src/dsp/` so pointer arithmetic lives only at the JUCE boundary. Accepted: better design and easier testing.
 - Corrected its own ADR licensing text before presenting it (AGPL obligations apply to recipients, not "must publish").
 - Corrected the author's proposed licensing sentence with AGPLv3 section 13 (network use), noting it does not apply to a local plugin.
+- Verified the B1 mono test by mutation: removed the mono-to-stereo copy, confirmed the test failed, restored the code.
 
 ### Constraints discovered
 - Apple Clang 17 does not support RealtimeSanitizer; Homebrew LLVM 23 does. Used only for the rtsan preset and lint tools.

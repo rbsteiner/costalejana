@@ -32,6 +32,12 @@ Revisit if P1 (CPU) fails.
 
 Used as a prebuilt binary, pinned to v1.0.4 and verified by SHA-256 before running. The hash is recorded where pluginval is integrated into the build or test scripts.
 
+### Catch2 3.16.1
+
+Unit test framework (SPEC 4.1). Fetched with CMake `FetchContent` like JUCE: pinned to the commit of tag `v3.16.1` and the SHA-256 of its archive.
+
+Built with `CATCH_CONFIG_NO_COUNTER`, so test names are made unique with `__LINE__` instead of `__COUNTER__`. Newer Clang flags `__COUNTER__` as a C2y extension under `-Wpedantic`, which would fail the test build with warnings as errors once Apple Clang catches up. The only cost is that two test cases cannot share a line, which clang-format already prevents.
+
 ### CMake presets
 
 `debug`, `release`, `live` and `rtsan` (SPEC 4.5, 4.6). Only `live` (RelWithDebInfo) copies the VST3 to the user's plugin folder, through `COSTALEJANA_COPY_PLUGIN` (off by default), so debug, release and CI builds never overwrite the plugin installed for Live.
