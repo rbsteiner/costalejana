@@ -5,7 +5,8 @@
 namespace costalejana
 {
 
-// Walking skeleton (SPEC 4.9, slice 0): the output is always the dry input.
+// Walking skeleton (SPEC 4.9, slice 0): the output is always the dry input,
+// whatever the parameters say.
 class PluginProcessor final : public juce::AudioProcessor
 {
 public:
@@ -47,6 +48,9 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
 private:
+    // Declared but without effect on the audio yet (SPEC 4.9, slice 0).
+    juce::AudioProcessorValueTreeState parameterState;
+
     JUCE_LEAK_DETECTOR(PluginProcessor)
 };
 

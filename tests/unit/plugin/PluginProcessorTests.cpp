@@ -1,3 +1,4 @@
+#include "ParameterLookup.h"
 #include "plugin/PluginProcessor.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -51,6 +52,15 @@ void prepare(costalejana::PluginProcessor& processor, const juce::AudioChannelSe
     processor.prepareToPlay(sampleRate, blockSize);
 }
 
+// B1 is defined with Mix at 0 (SPEC 3.2). In slice 0 Mix has no effect yet,
+// but setting it keeps the test valid once it does.
+void setMixToZero(juce::AudioProcessor& processor)
+{
+    auto* mix = findParameter(processor, "mix");
+    REQUIRE(mix != nullptr);
+    mix->setValueNotifyingHost(0.0f);
+}
+
 } // namespace
 
 TEST_CASE("P2: reported latency is zero", "[plugin]")
@@ -70,6 +80,7 @@ TEST_CASE("B1: stereo input passes through untouched", "[plugin]")
     fillWithNoise(buffer);
     const juce::AudioBuffer<float> input(buffer);
     juce::MidiBuffer midi;
+    setMixToZero(processor);
 
     processor.processBlock(buffer, midi);
 
@@ -88,6 +99,7 @@ TEST_CASE("B1: mono input reaches both output channels untouched", "[plugin]")
     fillWithNoise(buffer);
     const juce::AudioBuffer<float> input(buffer);
     juce::MidiBuffer midi;
+    setMixToZero(processor);
 
     processor.processBlock(buffer, midi);
 

@@ -34,6 +34,7 @@ juce_add_plugin(Costalejana
 
 target_sources(Costalejana
     PRIVATE
+        src/plugin/Parameters.cpp
         src/plugin/PluginProcessor.cpp
 )
 
