@@ -9,6 +9,7 @@
 
 ### Agent mistakes
 - SPEC 1.2: the agent resolved a contradiction by adding a line instead of rewriting the contradicting one. Detected by the author in diff review. Lesson: when fixing a contradiction, check that the old statement is gone, not just that the new one is there.
+- lint.sh failed on a project without compiled targets (no compilation database yet). The agent reported it as "a limitation until commit 3" instead of a bug. Detected when the author asked to confirm the build and lint passed on commits 1 and 2. Lesson: every commit must pass every check that exists at that commit; a known failure is a bug, not a limitation.
 
 ### Agent improvements over the author's proposals
 - Kept `cppcoreguidelines-pro-bounds-pointer-arithmetic` against the author's suggestion, proposing `std::span` in `src/dsp/` so pointer arithmetic lives only at the JUCE boundary. Accepted: better design and easier testing.

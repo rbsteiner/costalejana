@@ -25,7 +25,7 @@ Source of truth, in this order:
 
 1. **One slice per session.** Work only on the slice requested (SPEC 4.9).
 2. **Plan first.** Present the plan (files, approach, criteria covered, open questions) and wait for approval before writing code.
-3. **Implement in small commits.** Conventional commit messages: `feat:`, `fix:`, `test:`, `docs:`, `build:`, `refactor:`, `ci:`.
+3. **Implement in small commits.** Conventional commit messages: `feat:`, `fix:`, `test:`, `docs:`, `build:`, `refactor:`, `ci:`. Before every commit, run the build, scripts/lint.sh and the tests that exist at that point, and report the result in one line. Never commit on a known failure.
 4. **Review before declaring done.** Once per slice, run the `code-reviewer` and `security-reviewer` subagents (`.claude/agents/`) on the slice diff. Fix or explicitly report every finding.
 5. **Close the slice.** Run the full test suite, report results against the slice's acceptance criteria, list what must be checked by ear, and draft a `docs/PROCESS.md` entry for any significant mistake.
 
