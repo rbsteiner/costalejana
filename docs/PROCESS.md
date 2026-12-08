@@ -27,4 +27,4 @@
 - Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
 
 ### Usage
-- Not measured yet (close-slice will measure the session).
+- Not measured yet. Slice 0 spans more than one session (the author restarted Claude Code to activate clangd), so close-slice must add up every session of this project since the slice started, not only the last one.
