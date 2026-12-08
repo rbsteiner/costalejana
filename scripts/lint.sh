@@ -19,11 +19,6 @@ if [[ ! -x "$llvm_bin/clang-tidy" || ! -x "$llvm_bin/clang-format" ]]; then
     exit 1
 fi
 
-if [[ ! -f "$build_dir/compile_commands.json" ]]; then
-    echo "lint: $build_dir/compile_commands.json missing (cmake --preset debug)" >&2
-    exit 1
-fi
-
 # Catch a broken .clang-tidy (unknown check names, bad YAML) even when there
 # are no sources to lint yet.
 "$llvm_bin/clang-tidy" --verify-config >/dev/null
@@ -39,6 +34,13 @@ done < <(git ls-files --cached --others --exclude-standard -- \
 if [[ ${#sources[@]} -eq 0 ]]; then
     echo "lint: no project sources yet, nothing to check"
     exit 0
+fi
+
+# Checked only once there are sources: CMake writes no compilation database
+# for a project without compiled targets.
+if [[ ! -f "$build_dir/compile_commands.json" ]]; then
+    echo "lint: $build_dir/compile_commands.json missing (cmake --preset debug)" >&2
+    exit 1
 fi
 
 translation_units=()
