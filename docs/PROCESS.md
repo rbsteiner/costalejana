@@ -22,9 +22,11 @@
 
 ### Tools added
 - clangd-lsp plugin (Claude Code) with Apple clangd 17, matching Apple Clang. `.clangd` points it at `build/debug/compile_commands.json` (clangd does not search `build/<preset>/`). clangd also runs clang-tidy from `.clang-tidy` with Apple's older check set, so the editor may show fewer findings than `scripts/lint.sh`, which remains the official lint.
+- From the Claude Code LSP tool, hover on JUCE symbols works but "go to definition" on them returns nothing; it works on project symbols. Cause not confirmed (JUCE lives under the git-ignored `build/`). Hover is enough to confirm JUCE APIs.
 
 ### Process notes (author side)
 - Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
+- Decisions approved in conversation were not written to the repo and were lost when the session restarted. Rule: every decision is recorded in code or docs before the session ends.
 
 ### Usage
 - Not measured yet. Slice 0 spans more than one session (the author restarted Claude Code to activate clangd), so close-slice must add up every session of this project since the slice started, not only the last one.
