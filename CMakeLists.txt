@@ -11,6 +11,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Dependencies.cmake)
 
+# Only the live preset turns this on: other builds (debug, release, CI) must
+# never overwrite the plugin installed in the author's VST3 folder.
+option(COSTALEJANA_COPY_PLUGIN "Copy the VST3 to the user's plugin folder after building" OFF)
+
 # Plugin identity. Manufacturer code, plugin code and bundle ID are stored by
 # hosts in saved sessions: changing them breaks every existing Live set.
 juce_add_plugin(Costalejana
@@ -25,6 +29,7 @@ juce_add_plugin(Costalejana
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
+    COPY_PLUGIN_AFTER_BUILD ${COSTALEJANA_COPY_PLUGIN}
 )
 
 target_sources(Costalejana
@@ -43,4 +48,9 @@ target_link_libraries(Costalejana
         juce::juce_audio_processors
     PUBLIC
         juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
 )
+
+# Warnings, deprecations included, fail the build (ADR-001). This also covers
+# the JUCE module sources, which compile inside this target.
+set_target_properties(Costalejana PROPERTIES COMPILE_WARNING_AS_ERROR ON)
