@@ -24,7 +24,8 @@ constexpr double sampleRate = 48000.0;
 constexpr double renderSeconds = 2.0;
 constexpr juce::int64 noiseSeed = 1234;
 
-// B11 tolerance (SPEC 3.2).
+// B1 and B11 tolerances (SPEC 3.2).
+constexpr float dryTolerance = 1e-6f;
 constexpr float blockSizeTolerance = 1e-6f;
 
 // Stereo input with the same signal in both channels: what Live always feeds.
@@ -100,6 +101,39 @@ TEST_CASE("B11: the output does not depend on the block size", "[render]")
         input, {.sampleRate = sampleRate, .blockSizes = blockSizes, .parameters = parameters});
 
     CHECK(costalejana::render::maxAbsoluteDifference(output, reference) < blockSizeTolerance);
+}
+
+TEST_CASE("B1: a render with variable block sizes passes the input through", "[render]")
+{
+    // B8, B11 and S1 would also pass on a processor that output silence; this
+    // pins the dry path over many blocks, which the B1 unit tests check on one.
+    const auto stereoInput = GENERATE(false, true);
+    constexpr juce::int64 blockSeed = 11;
+    INFO("input: " << (stereoInput ? "stereo, white noise seeds " : "mono, white noise seed ")
+                   << noiseSeed << (stereoInput ? " and " + std::to_string(noiseSeed + 1) : "")
+                   << "; block sizes: random up to 1024, seed " << blockSeed << "; mix=0");
+
+    const auto left = costalejana::render::whiteNoise(sampleRate, renderSeconds, noiseSeed);
+    const auto right = costalejana::render::whiteNoise(sampleRate, renderSeconds, noiseSeed + 1);
+
+    // Mono input must reach both outputs. Stereo input gets different noise
+    // per channel, so a swapped or duplicated channel fails.
+    juce::AudioBuffer<float> input(left);
+    auto expected = toStereo(left);
+    if (stereoInput)
+    {
+        expected.copyFrom(1, 0, right, 0, 0, right.getNumSamples());
+        input = expected;
+    }
+
+    const auto output =
+        renderThroughProcessor(input, {
+                                          .sampleRate = sampleRate,
+                                          .blockSizes = BlockSizes::random(1024, blockSeed),
+                                          .parameters = {{.id = "mix", .value = 0.0f}},
+                                      });
+
+    CHECK(costalejana::render::maxAbsoluteDifference(output, expected) <= dryTolerance);
 }
 
 TEST_CASE("S1: no NaN or Inf over a seeded sweep of the parameter space", "[render]")
