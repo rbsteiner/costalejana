@@ -35,7 +35,7 @@
 
 ### Pending
 - Check with a temporary build failure that `scripts/test.sh` stops with an error and never runs the tests of a previous binary; if not, fix it in a `fix:` commit. Done 2026-12-13: with a `static_assert(false)` appended to `PluginProcessor.cpp`, the script printed "build failed", exited 1, and `ctest.log` kept its previous modification time. No fix needed.
-- `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence.
+- `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence. Done 2026-12-13: Homebrew Clang by default compiled against its own libc++ 23 headers but linked the system libc++, a mismatch. Every C++ target now uses the SDK's libc++ headers; `otool -L` shows the test binary and the plugin link only `/usr/lib/libc++.1.dylib` and the RTSan runtime from Homebrew, and no libunwind of their own.
 - `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
 - Manual checks in Live (author): H2 (save and reopen a set) and a MIDI Map mapping.
 
