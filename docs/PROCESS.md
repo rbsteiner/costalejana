@@ -18,6 +18,7 @@
 - Corrected its own ADR licensing text before presenting it (AGPL obligations apply to recipients, not "must publish").
 - Corrected the author's proposed licensing sentence with AGPLv3 section 13 (network use), noting it does not apply to a local plugin.
 - Verified the B1 mono test by mutation: removed the mono-to-stereo copy, confirmed the test failed, restored the code.
+- Homebrew's install caveat about libc++/libunwind, passed on by the author, led the agent to find a real mismatch in the rtsan build (libc++ 23 headers against the older system libc++). Resolved by compiling against the SDK's libc++ headers; verified with otool.
 
 ### Constraints discovered
 - Apple Clang 17 does not support RealtimeSanitizer; Homebrew LLVM 23 does. Used only for the rtsan preset and lint tools.
