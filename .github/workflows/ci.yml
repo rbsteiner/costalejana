@@ -1,0 +1,87 @@
+# Continuous integration (SPEC 4.7, DoD 4.8.1): lint, then every automated
+# test layer on the debug, rtsan and release presets, then one exploratory
+# pluginval run with a random seed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    # Fixed image, not macos-latest, so the toolchain only changes when this
+    # line does. Must be arm64: the rtsan preset and the scripts expect
+    # Homebrew under /opt/homebrew.
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_ENV_HINTS: 1
+      # Major version the project is verified with (SPEC 4.5). clang-tidy
+      # checks change between majors, so drift must fail loudly.
+      LLVM_MAJOR: 23
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Xcode 26.3 matches the author's Command Line Tools 26.3, so Apple
+      # Clang reports the same warnings locally and in CI.
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          clang++ --version | head -1
+
+      - name: Install Homebrew LLVM
+        run: |
+          brew install llvm
+          version="$(/opt/homebrew/opt/llvm/bin/llvm-config --version)"
+          echo "Homebrew LLVM $version"
+          if [[ "${version%%.*}" != "$LLVM_MAJOR" ]]; then
+            echo "::error::Homebrew LLVM drifted to $version; the project is verified with major $LLVM_MAJOR (SPEC 4.5). Decide before updating."
+            exit 1
+          fi
+
+      # Each preset runs build, unit and render tests, then pluginval with
+      # the fixed seed, which is the reproducible gate.
+      - name: Test (debug)
+        run: PRESET=debug scripts/test.sh
+
+      # Needs the debug compilation database written by the step above.
+      - name: Lint
+        run: scripts/lint.sh
+
+      - name: Test (rtsan)
+        run: PRESET=rtsan scripts/test.sh
+
+      - name: Test (release)
+        run: PRESET=release scripts/test.sh
+
+      # Exploratory run: a new seed every time, so CI covers more than the
+      # fixed seed. A failure here is a real bug; the seed is printed so it
+      # can be reproduced locally.
+      - name: pluginval with a random seed (debug)
+        run: |
+          seed=$(( $(od -An -N4 -tu4 /dev/urandom) % 2147483647 ))
+          echo "pluginval random seed: $seed"
+          echo "pluginval random seed (debug): \`$seed\`" >>"$GITHUB_STEP_SUMMARY"
+          echo "Reproduce: \`PLUGINVAL_SEED=$seed scripts/pluginval.sh debug\`" >>"$GITHUB_STEP_SUMMARY"
+          PLUGINVAL_SEED="$seed" scripts/pluginval.sh debug
+
+      - name: Print logs on failure
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for log in build/*/logs/*.log; do
+            echo "::group::$log (last 200 lines)"
+            tail -n 200 "$log"
+            echo "::endgroup::"
+          done
