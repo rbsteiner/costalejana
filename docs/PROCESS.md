@@ -20,11 +20,15 @@
 ### Constraints discovered
 - Apple Clang 17 does not support RealtimeSanitizer; Homebrew LLVM 23 does. Used only for the rtsan preset and lint tools.
 - JUCE requires owning raw pointers in `createPluginFilter` and `createEditor`. Documented as the only exception to the no-`new` rule, with NOLINT and a comment.
+- Live keeps a plugin binary loaded until it quits. After installing a new build with the `live` preset, restart Live before checking anything.
 - No remote repository yet: DoD 4.8.1 (tests pass in CI) stays pending until the first push, which also waits for the license decision (ADR-001).
 
 ### Tools added
 - clangd-lsp plugin (Claude Code) with Apple clangd 17, matching Apple Clang. `.clangd` points it at `build/debug/compile_commands.json` (clangd does not search `build/<preset>/`). clangd also runs clang-tidy from `.clang-tidy` with Apple's older check set, so the editor may show fewer findings than `scripts/lint.sh`, which remains the official lint.
 - From the Claude Code LSP tool, hover on JUCE symbols works but "go to definition" on them returns nothing; it works on project symbols. Cause not confirmed (JUCE lives under the git-ignored `build/`). Hover is enough to confirm JUCE APIs.
+
+### Manual checks so far
+- H3 (2026-12-08, author, in Live 12): the six parameters appear in the plugin window and in the track's automation chooser, with defaults as in SPEC 2.2 and percentages shown as "60 %". MIDI Map mode highlights the device, but no mapping was tried (no MIDI controller at hand). Pending until a mapping is tested.
 
 ### Process notes (author side)
 - Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
