@@ -41,6 +41,7 @@
 - `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence. Done 2026-12-13: Homebrew Clang by default compiled against its own libc++ 23 headers but linked the system libc++, a mismatch. Every C++ target now uses the SDK's libc++ headers; `otool -L` shows the test binary and the plugin link only `/usr/lib/libc++.1.dylib` and the RTSan runtime from Homebrew, and no libunwind of their own.
 - `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
 - Manual checks in Live (author): H2 (save and reopen a set) and a MIDI Map mapping.
+- CI (DoD 4.8.1): GitHub Actions workflow on a macOS runner, pending until the first push, which waits for the license decision (ADR-001).
 - CI: run pluginval with a different random seed on each run, always printed, so the exploratory part is not lost. Local runs keep the fixed seed.
 - Steinberg's VST3 validator: pluginval skips it ("validator path hasn't been set") because it needs a separate binary. Adding it is a new dependency and needs approval.
 
