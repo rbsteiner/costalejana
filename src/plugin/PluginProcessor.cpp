@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 
 #include "Parameters.h"
+#include "State.h"
 
 namespace costalejana
 {
@@ -96,10 +97,18 @@ const juce::String PluginProcessor::getProgramName(int /*index*/)
 
 void PluginProcessor::changeProgramName(int /*index*/, const juce::String& /*newName*/) {}
 
-// No state yet: it arrives with the user parameters.
-void PluginProcessor::getStateInformation(juce::MemoryBlock& /*destData*/) {}
+void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
+    if (const auto xml = parameterState.copyState().createXml())
+    {
+        copyXmlToBinary(*xml, destData);
+    }
+}
 
-void PluginProcessor::setStateInformation(const void* /*data*/, int /*sizeInBytes*/) {}
+void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    state::restore(*this, parameterState.state.getType(), data, sizeInBytes);
+}
 
 } // namespace costalejana
 

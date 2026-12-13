@@ -36,6 +36,7 @@ target_sources(Costalejana
     PRIVATE
         src/plugin/Parameters.cpp
         src/plugin/PluginProcessor.cpp
+        src/plugin/State.cpp
 )
 
 target_compile_definitions(Costalejana

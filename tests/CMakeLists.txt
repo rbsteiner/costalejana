@@ -5,6 +5,7 @@ include(Catch)
 add_executable(CostalejanaTests
     unit/plugin/ParametersTests.cpp
     unit/plugin/PluginProcessorTests.cpp
+    unit/plugin/StateTests.cpp
 )
 
 # The tests drive the real processor, so they link the plugin's shared code
