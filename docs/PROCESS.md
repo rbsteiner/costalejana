@@ -54,3 +54,15 @@
 
 ### Usage
 - Not measured yet. Slice 0 spans more than one session (the author restarted Claude Code to activate clangd), so close-slice must add up every session of this project since the slice started, not only the last one.
+
+## Slice 0: Walking skeleton
+
+- Date: 2026-12-13
+- Commits: 76f482f..the commit that adds this entry (42 commits, including it)
+- Usage: 44,074,317 tokens, $23.06 (ccusage 20.1.2, 3 sessions: eb26f23b, 1fbb9ebc, eaec6387; eb26f23b also includes the close-slice skill commit, which predates the slice). Subagent usage: unknown whether ccusage includes it. /usage: not taken.
+- Biggest context consumers: the long session eaec6387 (34.4 M tokens, one context compaction): mutation runs, repeated builds and two reviewer subagents. 33.3 M of its 34.4 M tokens are cache reads: the cost is driven by session length, not by the work. For slice 1: shorter sessions, one per block of commits, with every decision in the repo.
+- Acceptance criteria: 10 pass (B1, B8, B9 layouts only, B11, P2, H1, H2, S1, S7 automated; H3 by the author's check in Live 12), 0 manual, 0 pending. DoD 4.8.1 (tests pass in CI) pending: no remote until the license decision (ADR-001).
+- Spec issues found: SPEC 4.9 put user parameters in slice 6 while H2/H3 need them in slice 0; SPEC 1.2 kept the original channel layout, impossible with mono in / stereo out; ADR-001 misstated the JUCE 9 license. All fixed in slice 0.
+- Agent mistakes: a SPEC contradiction fixed by adding a line without removing the old one (author, diff review); lint.sh failed with no sources and was called a limitation (author); mutation runs read a previous binary's results after a failed build (agent); maxAbsoluteDifference dropped NaN through std::max (agent); a commit attempted with a Claude Co-Authored-By line (permission check).
+- Changes made because of them: every commit passes every existing check; mutation runs check the build before reading results; float metrics handle NaN explicitly; every decision is recorded in code or docs before the session ends; test.sh stops on a build failure (verified by mutation).
+- Review findings: 3 fixed (HTTPS-only download, B9 rejection test, B1 render test), 6 accepted (nested XML refuted by experiment, Homebrew paths, lenient percent text, per-block channel query, 1-channel buffer case, release-only assert), 4 deferred (CI, state format version, two notes on exact step comparison).
