@@ -42,6 +42,8 @@ Built with `CATCH_CONFIG_NO_COUNTER`, so test names are made unique with `__LINE
 
 `debug`, `release`, `live` and `rtsan` (SPEC 4.5, 4.6). Only `live` (RelWithDebInfo) copies the VST3 to the user's plugin folder, through `COSTALEJANA_COPY_PLUGIN` (off by default), so debug, release and CI builds never overwrite the plugin installed for Live.
 
+The `rtsan` preset compiles every C++ target against the macOS SDK's libc++ headers (`-nostdinc++` plus the SDK's `usr/include/c++/v1`), because Homebrew Clang otherwise pairs its own, newer libc++ headers with the older system libc++ it links. Binaries link only the system libc++ and the RealtimeSanitizer runtime.
+
 ## Consequences
 
 - Every build on every preset fails on any new warning in project code or JUCE module sources.
