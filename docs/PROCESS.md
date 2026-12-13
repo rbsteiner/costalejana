@@ -36,13 +36,13 @@
 
 ### Manual checks so far
 - H3 (2026-12-08, author, in Live 12): the six parameters appear in the plugin window and in the track's automation chooser, with defaults as in SPEC 2.2 and percentages shown as "60 %". MIDI Map mode highlights the device, but no mapping was tried (no MIDI controller at hand).
-- H3 MIDI mapping and H2 (2026-12-13, author, in Live 12, build `e8adfb6` installed with the `live` preset after restarting Live): Freeze mapped in MIDI Map mode to a note from the computer MIDI keyboard (no hardware controller needed) and toggled by it; a set saved with all six parameters away from their defaults reopened after quitting Live with the same values. Both passed.
+- H3 MIDI mapping and H2 (2026-12-13, author, in Live 12, build `70c5537` installed with the `live` preset after restarting Live): Freeze mapped in MIDI Map mode to a note from the computer MIDI keyboard (no hardware controller needed) and toggled by it; a set saved with all six parameters away from their defaults reopened after quitting Live with the same values. Both passed.
 
 ### Pending
 - Check with a temporary build failure that `scripts/test.sh` stops with an error and never runs the tests of a previous binary; if not, fix it in a `fix:` commit. Done 2026-12-13: with a `static_assert(false)` appended to `PluginProcessor.cpp`, the script printed "build failed", exited 1, and `ctest.log` kept its previous modification time. No fix needed.
 - `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence. Done 2026-12-13: Homebrew Clang by default compiled against its own libc++ 23 headers but linked the system libc++, a mismatch. Every C++ target now uses the SDK's libc++ headers; `otool -L` shows the test binary and the plugin link only `/usr/lib/libc++.1.dylib` and the RTSan runtime from Homebrew, and no libunwind of their own.
 - `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
-- CI (DoD 4.8.1): GitHub Actions workflow on a macOS runner, pending until the first push.
+- CI (DoD 4.8.1): the GitHub Actions workflow was never written (there is no `.github/`), so the first push runs no CI. First task of the next session: plan and write the workflow on a macOS runner.
 - CI: run pluginval with a different random seed on each run, always printed, so the exploratory part is not lost. Local runs keep the fixed seed.
 - State format version: the saved state has no version or format marker. Add one in the first slice that adds, renames or reinterprets a parameter (slice 0 code review, finding C5).
 - Deeply nested XML in the plugin state: a temporary test with 21,000 nested tags in 63 KB (under the 64 KiB cap) did not crash in debug or release with JUCE 9.0.7 (2026-12-13, slice 0 security review). Repeat the experiment whenever JUCE is updated.
@@ -58,7 +58,7 @@
 ## Slice 0: Walking skeleton
 
 - Date: 2026-12-13
-- Commits: 76f482f..the commit that adds this entry (42 commits, including it)
+- Commits: 05f109f..the commit that adds this entry (42 commits, including it)
 - Usage: 44,074,317 tokens, $23.06 (ccusage 20.1.2, 3 sessions: eb26f23b, 1fbb9ebc, eaec6387; eb26f23b also includes the close-slice skill commit, which predates the slice). Subagent usage: unknown whether ccusage includes it. /usage: not taken.
 - Biggest context consumers: the long session eaec6387 (34.4 M tokens, one context compaction): mutation runs, repeated builds and two reviewer subagents. 33.3 M of its 34.4 M tokens are cache reads: the cost is driven by session length, not by the work. For slice 1: shorter sessions, one per block of commits, with every decision in the repo.
 - Acceptance criteria: 10 pass (B1, B8, B9 layouts only, B11, P2, H1, H2, S1, S7 automated; H3 by the author's check in Live 12), 0 manual, 0 pending. DoD 4.8.1 (tests pass in CI) pending: no remote until the license decision (ADR-001).
