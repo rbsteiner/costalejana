@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Configures, builds and runs every automated test layer that exists so far
-# (SPEC 4.6). Prints a summary: build errors and failing tests only.
+# (SPEC 4.6): unit and render tests, then pluginval. Prints a summary: build
+# errors and failing tests only.
 #
 # By default it runs the debug preset and then the rtsan preset, which needs
 # Homebrew LLVM (SPEC 4.5). PRESET=<name> runs only that preset.
@@ -51,6 +52,8 @@ run_preset() {
     fi
 
     echo "test [$preset]: unit and render $(grep -E 'tests passed' "$log_dir/ctest.log")"
+
+    scripts/pluginval.sh "$preset"
 }
 
 if [[ -n "${PRESET:-}" ]]; then
