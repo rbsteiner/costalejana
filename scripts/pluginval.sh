@@ -32,7 +32,7 @@ print_matches() {
 }
 
 if [[ ! -f "$archive" ]]; then
-    curl -sSfL -o "$archive.part" "$archive_url"
+    curl --proto '=https' --proto-redir '=https' -sSfL -o "$archive.part" "$archive_url"
     mv "$archive.part" "$archive"
 fi
 actual_sha256="$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
