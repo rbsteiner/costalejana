@@ -2,9 +2,11 @@
 #include "render/Renderer.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace
 {
@@ -107,4 +109,28 @@ TEST_CASE("B1: mono input reaches both output channels untouched", "[plugin]")
 
     CHECK(maxDifference(buffer, 0, input, 0) <= dryTolerance);
     CHECK(maxDifference(buffer, 1, input, 0) <= dryTolerance);
+}
+
+TEST_CASE("B9: only mono or stereo in to stereo out is accepted", "[plugin]")
+{
+    using Set = juce::AudioChannelSet;
+    const auto [input, output, accepted] = GENERATE(
+        std::tuple{Set::mono(), Set::stereo(), true},
+        std::tuple{Set::stereo(), Set::stereo(), true}, std::tuple{Set::mono(), Set::mono(), false},
+        std::tuple{Set::stereo(), Set::mono(), false},
+        std::tuple{Set::disabled(), Set::stereo(), false},
+        std::tuple{Set::stereo(), Set::disabled(), false},
+        std::tuple{Set::create5point1(), Set::stereo(), false},
+        std::tuple{Set::stereo(), Set::quadraphonic(), false});
+    // JUCE describes a disabled bus as "Discrete #0".
+    const auto describe = [](const Set& set)
+    { return set.isDisabled() ? juce::String("disabled") : set.getDescription(); };
+    INFO("input: " << describe(input) << "; output: " << describe(output));
+
+    costalejana::PluginProcessor processor;
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add(input);
+    layout.outputBuses.add(output);
+
+    CHECK(processor.checkBusesLayoutSupported(layout) == accepted);
 }
