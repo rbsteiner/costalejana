@@ -46,6 +46,7 @@
 - CI: run pluginval with a different random seed on each run, always printed, so the exploratory part is not lost. Local runs keep the fixed seed.
 - State format version: the saved state has no version or format marker. Add one in the first slice that adds, renames or reinterprets a parameter (slice 0 code review, finding C5).
 - Deeply nested XML in the plugin state: a temporary test with 21,000 nested tags in 63 KB (under the 64 KiB cap) did not crash in debug or release with JUCE 9.0.7 (2026-12-13, slice 0 security review). Repeat the experiment whenever JUCE is updated.
+- Exact step comparison in `src/plugin/State.cpp` (`exactlyEqual` on the step count): correct while every stepped parameter has integer steps, but a continuous parameter with a fractional interval (0.1, 0.01) would reset its own saved values to default. Revisit when such a parameter is added (slice 0 reviews, findings S2 and C6).
 - Steinberg's VST3 validator: pluginval skips it ("validator path hasn't been set") because it needs a separate binary. Adding it is a new dependency and needs approval.
 
 ### Process notes (author side)
