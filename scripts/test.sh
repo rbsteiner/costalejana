@@ -11,6 +11,15 @@ cd "$repo_root"
 
 llvm_clang="/opt/homebrew/opt/llvm/bin/clang++"
 
+# Prints the first lines of a log that match. sed reads its whole input,
+# unlike head, so grep never gets SIGPIPE, which pipefail would turn into
+# exit code 141. A log with no match is not an error here.
+print_matches() {
+    local max_lines="$1"
+    shift
+    { grep "$@" || true; } | sed -n "1,${max_lines}p" >&2
+}
+
 run_preset() {
     local preset="$1"
     local log_dir="build/$preset/logs"
@@ -23,21 +32,21 @@ run_preset() {
 
     if ! cmake --preset "$preset" >"$log_dir/configure.log" 2>&1; then
         echo "test [$preset]: configure failed (full log: $log_dir/configure.log)" >&2
-        grep -E "Error|error" "$log_dir/configure.log" | head -20 >&2
+        print_matches 20 -E "Error|error" "$log_dir/configure.log"
         exit 1
     fi
 
     if ! cmake --build --preset "$preset" >"$log_dir/build.log" 2>&1; then
         echo "test [$preset]: build failed (full log: $log_dir/build.log)" >&2
-        grep -E "error:|FAILED:" "$log_dir/build.log" | head -20 >&2
+        print_matches 20 -E "error:|FAILED:" "$log_dir/build.log"
         exit 1
     fi
 
     # Unit and render tests (Catch2, registered with CTest).
     if ! ctest --test-dir "build/$preset" --output-on-failure >"$log_dir/ctest.log" 2>&1; then
         echo "test [$preset]: unit or render tests failed (full log: $log_dir/ctest.log)" >&2
-        grep -E "Failed|FAILED|REQUIRE|CHECK|with expansion|RealtimeSanitizer" -A2 \
-            "$log_dir/ctest.log" | head -40 >&2
+        print_matches 40 -E "Failed|FAILED|REQUIRE|CHECK|with expansion|RealtimeSanitizer" -A2 \
+            "$log_dir/ctest.log"
         exit 1
     fi
 
