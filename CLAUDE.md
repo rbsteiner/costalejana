@@ -37,6 +37,7 @@ Source of truth, in this order:
 - C++20. RAII, `std::unique_ptr` for ownership, standard containers, `constexpr`, `[[nodiscard]]`, `noexcept` on the audio path.
 - No owning raw pointers. No `new`/`delete` in project code.
   - Exception: JUCE factory functions that return owning raw pointers (`createPluginFilter`, `createEditor`), marked with NOLINT and a comment.
+  - Exception: the global `operator new`/`operator delete` replacements in `tests/rt/AllocationCounter.cpp` (test binary only), which must call `malloc`/`free`. Each NOLINT names the exact check and says why.
 - No deprecated APIs. Warnings, including deprecation warnings, are errors.
 - If `-Wconversion` or narrowing warnings start to need many `static_cast`s to silence them, stop and tell the author instead of adding more.
 - `clang-tidy` and the formatter must pass. No `NOLINT` without approval.

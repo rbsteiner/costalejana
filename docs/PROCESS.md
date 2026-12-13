@@ -24,6 +24,7 @@
 - JUCE requires owning raw pointers in `createPluginFilter` and `createEditor`. Documented as the only exception to the no-`new` rule, with NOLINT and a comment.
 - Live keeps a plugin binary loaded until it quits. After installing a new build with the `live` preset, restart Live before checking anything.
 - No remote repository yet: DoD 4.8.1 (tests pass in CI) stays pending until the first push, which also waits for the license decision (ADR-001).
+- `scripts/test.sh` always runs the `rtsan` preset, which needs Homebrew LLVM. The CI runner will have to install LLVM, and probably cache it, since macOS runner minutes are expensive.
 
 ### Tools added
 - clangd-lsp plugin (Claude Code) with Apple clangd 17, matching Apple Clang. `.clangd` points it at `build/debug/compile_commands.json` (clangd does not search `build/<preset>/`). clangd also runs clang-tidy from `.clang-tidy` with Apple's older check set, so the editor may show fewer findings than `scripts/lint.sh`, which remains the official lint.
