@@ -57,5 +57,7 @@ target_link_libraries(Costalejana
 # the JUCE module sources, which compile inside this target.
 set_target_properties(Costalejana PROPERTIES COMPILE_WARNING_AS_ERROR ON)
 
+add_subdirectory(tools/render)
+
 enable_testing()
 add_subdirectory(tests)

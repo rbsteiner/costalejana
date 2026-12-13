@@ -1,0 +1,120 @@
+#include "Renderer.h"
+
+#include "plugin/PluginProcessor.h"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace costalejana::render
+{
+
+namespace
+{
+
+[[nodiscard]] juce::AudioChannelSet inputLayoutFor(int numChannels)
+{
+    switch (numChannels)
+    {
+    case 1:
+        return juce::AudioChannelSet::mono();
+    case 2:
+        return juce::AudioChannelSet::stereo();
+    default:
+        throw std::invalid_argument("render input must have 1 or 2 channels");
+    }
+}
+
+void applyParameters(juce::AudioProcessor& processor, const std::vector<ParameterValue>& values)
+{
+    for (const auto& [id, value] : values)
+    {
+        auto* parameter = findParameter(processor, id);
+        if (parameter == nullptr)
+        {
+            throw std::invalid_argument(("unknown parameter ID: " + id).toStdString());
+        }
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    }
+}
+
+} // namespace
+
+BlockSizes BlockSizes::fixed(int size)
+{
+    return {.maximum = size, .randomSeed = std::nullopt};
+}
+
+BlockSizes BlockSizes::random(int maximum, juce::int64 seed)
+{
+    return {.maximum = maximum, .randomSeed = seed};
+}
+
+juce::AudioBuffer<float> renderThroughProcessor(const juce::AudioBuffer<float>& input,
+                                                const RenderSettings& settings)
+{
+    PluginProcessor processor;
+
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add(inputLayoutFor(input.getNumChannels()));
+    layout.outputBuses.add(juce::AudioChannelSet::stereo());
+    if (!processor.setBusesLayout(layout))
+    {
+        throw std::invalid_argument("processor rejected the bus layout");
+    }
+
+    applyParameters(processor, settings.parameters);
+
+    const auto maximumBlockSize = settings.blockSizes.maximum;
+    processor.setRateAndBufferSizeDetails(settings.sampleRate, maximumBlockSize);
+    processor.prepareToPlay(settings.sampleRate, maximumBlockSize);
+
+    // The processor works in place, as in a host: the output buffer starts as
+    // the input. With mono input, channel 1 starts silent; the host gives no
+    // input there.
+    const auto numSamples = input.getNumSamples();
+    juce::AudioBuffer<float> output(2, numSamples);
+    output.clear();
+    for (int channel = 0; channel < input.getNumChannels(); ++channel)
+    {
+        output.copyFrom(channel, 0, input, channel, 0, numSamples);
+    }
+
+    std::optional<juce::Random> random;
+    if (settings.blockSizes.randomSeed.has_value())
+    {
+        random.emplace(*settings.blockSizes.randomSeed);
+    }
+
+    juce::MidiBuffer midi;
+    for (int start = 0; start < numSamples;)
+    {
+        const auto nextSize =
+            random.has_value() ? random->nextInt({1, maximumBlockSize + 1}) : maximumBlockSize;
+        const auto blockSize = std::min(nextSize, numSamples - start);
+
+        juce::AudioBuffer<float> block(output.getArrayOfWritePointers(), output.getNumChannels(),
+                                       start, blockSize);
+        processor.processBlock(block, midi);
+        midi.clear();
+        start += blockSize;
+    }
+
+    processor.releaseResources();
+    return output;
+}
+
+juce::RangedAudioParameter* findParameter(juce::AudioProcessor& processor,
+                                          const juce::String& parameterId)
+{
+    for (auto* parameter : processor.getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
+        if (ranged != nullptr && ranged->getParameterID() == parameterId)
+        {
+            return ranged;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace costalejana::render
