@@ -33,6 +33,12 @@
 ### Manual checks so far
 - H3 (2026-12-08, author, in Live 12): the six parameters appear in the plugin window and in the track's automation chooser, with defaults as in SPEC 2.2 and percentages shown as "60 %". MIDI Map mode highlights the device, but no mapping was tried (no MIDI controller at hand). Pending until a mapping is tested.
 
+### Pending
+- Check with a temporary build failure that `scripts/test.sh` stops with an error and never runs the tests of a previous binary; if not, fix it in a `fix:` commit. Done 2026-12-13: with a `static_assert(false)` appended to `PluginProcessor.cpp`, the script printed "build failed", exited 1, and `ctest.log` kept its previous modification time. No fix needed.
+- `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence.
+- `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
+- Manual checks in Live (author): H2 (save and reopen a set) and a MIDI Map mapping.
+
 ### Process notes (author side)
 - Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
 - Decisions approved in conversation were not written to the repo and were lost when the session restarted. Rule: every decision is recorded in code or docs before the session ends.
