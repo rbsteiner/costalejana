@@ -1,5 +1,5 @@
-#include "ParameterLookup.h"
 #include "plugin/PluginProcessor.h"
+#include "render/Renderer.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -8,6 +8,8 @@
 
 namespace
 {
+
+using costalejana::render::findParameter;
 
 constexpr double sampleRate = 48000.0;
 constexpr int blockSize = 512;

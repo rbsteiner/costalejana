@@ -1,6 +1,6 @@
-#include "ParameterLookup.h"
 #include "plugin/PluginProcessor.h"
 #include "plugin/State.h"
+#include "render/Renderer.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -13,6 +13,8 @@
 
 namespace
 {
+
+using costalejana::render::findParameter;
 
 struct SavedValue
 {
