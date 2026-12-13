@@ -34,13 +34,13 @@
 - From the Claude Code LSP tool, hover on JUCE symbols works but "go to definition" on them returns nothing; it works on project symbols. Cause not confirmed (JUCE lives under the git-ignored `build/`). Hover is enough to confirm JUCE APIs.
 
 ### Manual checks so far
-- H3 (2026-12-08, author, in Live 12): the six parameters appear in the plugin window and in the track's automation chooser, with defaults as in SPEC 2.2 and percentages shown as "60 %". MIDI Map mode highlights the device, but no mapping was tried (no MIDI controller at hand). Pending until a mapping is tested.
+- H3 (2026-12-08, author, in Live 12): the six parameters appear in the plugin window and in the track's automation chooser, with defaults as in SPEC 2.2 and percentages shown as "60 %". MIDI Map mode highlights the device, but no mapping was tried (no MIDI controller at hand).
+- H3 MIDI mapping and H2 (2026-12-13, author, in Live 12, build `e8adfb6` installed with the `live` preset after restarting Live): Freeze mapped in MIDI Map mode to a note from the computer MIDI keyboard (no hardware controller needed) and toggled by it; a set saved with all six parameters away from their defaults reopened after quitting Live with the same values. Both passed.
 
 ### Pending
 - Check with a temporary build failure that `scripts/test.sh` stops with an error and never runs the tests of a previous binary; if not, fix it in a `fix:` commit. Done 2026-12-13: with a `static_assert(false)` appended to `PluginProcessor.cpp`, the script printed "build failed", exited 1, and `ctest.log` kept its previous modification time. No fix needed.
 - `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence. Done 2026-12-13: Homebrew Clang by default compiled against its own libc++ 23 headers but linked the system libc++, a mismatch. Every C++ target now uses the SDK's libc++ headers; `otool -L` shows the test binary and the plugin link only `/usr/lib/libc++.1.dylib` and the RTSan runtime from Homebrew, and no libunwind of their own.
 - `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
-- Manual checks in Live (author): H2 (save and reopen a set) and a MIDI Map mapping.
 - CI (DoD 4.8.1): GitHub Actions workflow on a macOS runner, pending until the first push, which waits for the license decision (ADR-001).
 - CI: run pluginval with a different random seed on each run, always printed, so the exploratory part is not lost. Local runs keep the fixed seed.
 - Steinberg's VST3 validator: pluginval skips it ("validator path hasn't been set") because it needs a separate binary. Adding it is a new dependency and needs approval.
