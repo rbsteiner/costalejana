@@ -9,6 +9,22 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # clang-tidy and editors read the compilation database.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# RealtimeSanitizer (SPEC 4.5), set by the rtsan preset. It needs Homebrew
+# LLVM, since Apple Clang does not support it. Every target, dependencies
+# included, compiles against the macOS SDK's libc++ headers instead of LLVM's,
+# so they match the system libc++ that is linked at run time.
+option(COSTALEJANA_RTSAN "Build with RealtimeSanitizer (needs LLVM Clang)" OFF)
+if(COSTALEJANA_RTSAN)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "COSTALEJANA_RTSAN needs LLVM Clang, found ${CMAKE_CXX_COMPILER_ID}")
+    endif()
+    execute_process(COMMAND /usr/bin/xcrun --show-sdk-path
+        OUTPUT_VARIABLE sdkPath OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    add_compile_options(-fsanitize=realtime
+        "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-nostdinc++;SHELL:-isystem ${sdkPath}/usr/include/c++/v1>")
+    add_link_options(-fsanitize=realtime)
+endif()
+
 include(cmake/Dependencies.cmake)
 
 # Only the live preset turns this on: other builds (debug, release, CI) must

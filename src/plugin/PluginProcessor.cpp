@@ -32,6 +32,7 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                                    juce::MidiBuffer& /*midiMessages*/) noexcept
+    [[clang::nonblocking]]
 {
     const juce::ScopedNoDenormals noDenormals;
 

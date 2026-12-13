@@ -28,11 +28,23 @@
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "COSTALEJANA_COPY_PLUGIN": "ON"
       }
+    },
+    {
+      "name": "rtsan",
+      "displayName": "Debug with RealtimeSanitizer (Homebrew LLVM)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
+        "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
+        "COSTALEJANA_RTSAN": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
-    { "name": "live", "configurePreset": "live" }
+    { "name": "live", "configurePreset": "live" },
+    { "name": "rtsan", "configurePreset": "rtsan" }
   ]
 }

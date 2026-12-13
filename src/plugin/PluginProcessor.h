@@ -24,8 +24,10 @@ public:
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
 
-    void processBlock(juce::AudioBuffer<float>& buffer,
-                      juce::MidiBuffer& midiMessages) noexcept override;
+    // nonblocking marks the real-time context: RealtimeSanitizer (rtsan
+    // preset) fails on any allocation, lock or blocking call made inside it.
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) noexcept
+        [[clang::nonblocking]] override;
     // Keeps JUCE's double-precision overload visible; it is never used because
     // the processor does not declare double-precision support.
     using AudioProcessor::processBlock;

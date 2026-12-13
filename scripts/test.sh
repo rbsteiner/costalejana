@@ -1,32 +1,52 @@
 #!/usr/bin/env bash
 # Configures, builds and runs every automated test layer that exists so far
 # (SPEC 4.6). Prints a summary: build errors and failing tests only.
+#
+# By default it runs the debug preset and then the rtsan preset, which needs
+# Homebrew LLVM (SPEC 4.5). PRESET=<name> runs only that preset.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-preset="${PRESET:-debug}"
-log_dir="build/$preset/logs"
-mkdir -p "$log_dir"
+llvm_clang="/opt/homebrew/opt/llvm/bin/clang++"
 
-if ! cmake --preset "$preset" >"$log_dir/configure.log" 2>&1; then
-    echo "test: configure failed (full log: $log_dir/configure.log)" >&2
-    grep -E "Error|error" "$log_dir/configure.log" | head -20 >&2
-    exit 1
+run_preset() {
+    local preset="$1"
+    local log_dir="build/$preset/logs"
+    mkdir -p "$log_dir"
+
+    if [[ "$preset" == "rtsan" && ! -x "$llvm_clang" ]]; then
+        echo "test: rtsan needs Homebrew LLVM at $llvm_clang (brew install llvm)" >&2
+        exit 1
+    fi
+
+    if ! cmake --preset "$preset" >"$log_dir/configure.log" 2>&1; then
+        echo "test [$preset]: configure failed (full log: $log_dir/configure.log)" >&2
+        grep -E "Error|error" "$log_dir/configure.log" | head -20 >&2
+        exit 1
+    fi
+
+    if ! cmake --build --preset "$preset" >"$log_dir/build.log" 2>&1; then
+        echo "test [$preset]: build failed (full log: $log_dir/build.log)" >&2
+        grep -E "error:|FAILED:" "$log_dir/build.log" | head -20 >&2
+        exit 1
+    fi
+
+    # Unit and render tests (Catch2, registered with CTest).
+    if ! ctest --test-dir "build/$preset" --output-on-failure >"$log_dir/ctest.log" 2>&1; then
+        echo "test [$preset]: unit or render tests failed (full log: $log_dir/ctest.log)" >&2
+        grep -E "Failed|FAILED|REQUIRE|CHECK|with expansion|RealtimeSanitizer" -A2 \
+            "$log_dir/ctest.log" | head -40 >&2
+        exit 1
+    fi
+
+    echo "test [$preset]: unit and render $(grep -E 'tests passed' "$log_dir/ctest.log")"
+}
+
+if [[ -n "${PRESET:-}" ]]; then
+    run_preset "$PRESET"
+else
+    run_preset debug
+    run_preset rtsan
 fi
-
-if ! cmake --build --preset "$preset" >"$log_dir/build.log" 2>&1; then
-    echo "test: build failed (full log: $log_dir/build.log)" >&2
-    grep -E "error:|FAILED:" "$log_dir/build.log" | head -20 >&2
-    exit 1
-fi
-
-# Unit and render tests (Catch2, registered with CTest).
-if ! ctest --test-dir "build/$preset" --output-on-failure >"$log_dir/ctest.log" 2>&1; then
-    echo "test: unit or render tests failed (full log: $log_dir/ctest.log)" >&2
-    grep -E "Failed|FAILED|REQUIRE|CHECK|with expansion" -A2 "$log_dir/ctest.log" | head -40 >&2
-    exit 1
-fi
-
-echo "test: unit and render $(grep -E 'tests passed' "$log_dir/ctest.log")"
