@@ -25,7 +25,7 @@
 - Apple Clang 17 does not support RealtimeSanitizer; Homebrew LLVM 23 does. Used only for the rtsan preset and lint tools.
 - JUCE requires owning raw pointers in `createPluginFilter` and `createEditor`. Documented as the only exception to the no-`new` rule, with NOLINT and a comment.
 - Live keeps a plugin binary loaded until it quits. After installing a new build with the `live` preset, restart Live before checking anything.
-- No remote repository yet: DoD 4.8.1 (tests pass in CI) stays pending until the first push, which also waits for the license decision (ADR-001).
+- No remote repository yet: DoD 4.8.1 (tests pass in CI) stays pending until the first push. The license decision it waited for was taken on 2026-12-13: AGPLv3 (ADR-001).
 - `scripts/test.sh` always runs the `rtsan` preset, which needs Homebrew LLVM. The CI runner will have to install LLVM, and probably cache it, since macOS runner minutes are expensive.
 - pluginval at strictness level 8 does not detect a `setStateInformation` that ignores its data: with that mutation it still reported SUCCESS. State restoration is covered by P2 and the state tests, not by H1.
 - RealtimeSanitizer does not work when pluginval loads the plugin with `dlopen` ("Interceptors are not working"). `scripts/pluginval.sh` injects the RTSan runtime with `DYLD_INSERT_LIBRARIES`, which works because pluginval has the `disable-library-validation` entitlement; verified with a `std::mutex` mutation. If a future pluginval drops the entitlement, the rtsan run aborts visibly.
@@ -42,7 +42,7 @@
 - Check with a temporary build failure that `scripts/test.sh` stops with an error and never runs the tests of a previous binary; if not, fix it in a `fix:` commit. Done 2026-12-13: with a `static_assert(false)` appended to `PluginProcessor.cpp`, the script printed "build failed", exited 1, and `ctest.log` kept its previous modification time. No fix needed.
 - `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence. Done 2026-12-13: Homebrew Clang by default compiled against its own libc++ 23 headers but linked the system libc++, a mismatch. Every C++ target now uses the SDK's libc++ headers; `otool -L` shows the test binary and the plugin link only `/usr/lib/libc++.1.dylib` and the RTSan runtime from Homebrew, and no libunwind of their own.
 - `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
-- CI (DoD 4.8.1): GitHub Actions workflow on a macOS runner, pending until the first push, which waits for the license decision (ADR-001).
+- CI (DoD 4.8.1): GitHub Actions workflow on a macOS runner, pending until the first push.
 - CI: run pluginval with a different random seed on each run, always printed, so the exploratory part is not lost. Local runs keep the fixed seed.
 - State format version: the saved state has no version or format marker. Add one in the first slice that adds, renames or reinterprets a parameter (slice 0 code review, finding C5).
 - Deeply nested XML in the plugin state: a temporary test with 21,000 nested tags in 63 KB (under the 64 KiB cap) did not crash in debug or release with JUCE 9.0.7 (2026-12-13, slice 0 security review). Repeat the experiment whenever JUCE is updated.

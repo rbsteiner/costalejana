@@ -25,7 +25,7 @@ This shifts the main selection criterion. The question is not "which language do
   - **AGPLv3**: Costalejana is licensed under AGPLv3, and anyone who receives the plugin must be able to get its source under the same terms. No EULA to accept.
   - **JUCE 9 EULA**: no obligation to share the source; the EULA terms must be accepted and checked against the intended use.
 - Neither option dictates repository visibility: under AGPLv3, source obligations apply only when the plugin is distributed to others, or when a modified version is offered for use over a network (AGPLv3 section 13, not applicable to a local plugin).
-- Decision pending: to be taken before the first push to a remote repository.
+- Decision (2026-12-13): **AGPLv3** (`LICENSE`). The repository is a public portfolio, the plugin is for personal use and no binaries are distributed. If it is ever distributed, its source is already public under AGPLv3.
 
 ### Option B: nice-plug (Rust)
 
@@ -86,3 +86,4 @@ For risk 3 (limited review):
 ## Revisions
 
 - 2026-12-08: licensing note corrected for JUCE 9 (decision pending).
+- 2026-12-13: licensing decided: AGPLv3.
