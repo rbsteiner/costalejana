@@ -12,6 +12,7 @@
 - lint.sh failed on a project without compiled targets (no compilation database yet). The agent reported it as "a limitation until commit 3" instead of a bug. Detected when the author asked to confirm the build and lint passed on commits 1 and 2. Lesson: every commit must pass every check that exists at that commit; a known failure is a bug, not a limitation.
 - During the state-validation mutation checks, two mutations did not compile under `-Werror`, and the script reported the previous binary's test results as if they were the mutation's. Detected by the agent before reporting; redone with mutations that compile. Lesson: a mutation run must check that the build succeeded before reading test results.
 - `maxAbsoluteDifference` used `std::max`, which silently drops NaN, so B11 would have accepted NaN output. Self-detected before use; NaN now counts as infinite difference, confirmed by the NaN mutation. Lesson: any metric that compares or aggregates floats must handle NaN explicitly.
+- The agent tried to commit with a Claude `Co-Authored-By` line, against the author's rule. The commit was blocked by the permission check and redone without the line; no commit carries it. Lesson: the author's rules override the tool's default commit attribution.
 
 ### Agent improvements over the author's proposals
 - Kept `cppcoreguidelines-pro-bounds-pointer-arithmetic` against the author's suggestion, proposing `std::span` in `src/dsp/` so pointer arithmetic lives only at the JUCE boundary. Accepted: better design and easier testing.
@@ -43,6 +44,8 @@
 - `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
 - CI (DoD 4.8.1): GitHub Actions workflow on a macOS runner, pending until the first push, which waits for the license decision (ADR-001).
 - CI: run pluginval with a different random seed on each run, always printed, so the exploratory part is not lost. Local runs keep the fixed seed.
+- State format version: the saved state has no version or format marker. Add one in the first slice that adds, renames or reinterprets a parameter (slice 0 code review, finding C5).
+- Deeply nested XML in the plugin state: a temporary test with 21,000 nested tags in 63 KB (under the 64 KiB cap) did not crash in debug or release with JUCE 9.0.7 (2026-12-13, slice 0 security review). Repeat the experiment whenever JUCE is updated.
 - Steinberg's VST3 validator: pluginval skips it ("validator path hasn't been set") because it needs a separate binary. Adding it is a new dependency and needs approval.
 
 ### Process notes (author side)
