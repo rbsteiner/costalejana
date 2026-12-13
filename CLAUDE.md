@@ -90,5 +90,5 @@ Filled in during slice 0:
 
 - Configure and build: `cmake --preset debug && cmake --build --preset debug`
 - Run all tests: `scripts/test.sh`
-- Run pluginval: `TODO`
+- Run pluginval: `scripts/pluginval.sh [preset]` (default `debug`; build the preset first)
 - Render a scenario: `TODO`

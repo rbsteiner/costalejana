@@ -26,6 +26,8 @@
 - Live keeps a plugin binary loaded until it quits. After installing a new build with the `live` preset, restart Live before checking anything.
 - No remote repository yet: DoD 4.8.1 (tests pass in CI) stays pending until the first push, which also waits for the license decision (ADR-001).
 - `scripts/test.sh` always runs the `rtsan` preset, which needs Homebrew LLVM. The CI runner will have to install LLVM, and probably cache it, since macOS runner minutes are expensive.
+- pluginval at strictness level 8 does not detect a `setStateInformation` that ignores its data: with that mutation it still reported SUCCESS. State restoration is covered by P2 and the state tests, not by H1.
+- RealtimeSanitizer does not work when pluginval loads the plugin with `dlopen` ("Interceptors are not working"). `scripts/pluginval.sh` injects the RTSan runtime with `DYLD_INSERT_LIBRARIES`, which works because pluginval has the `disable-library-validation` entitlement; verified with a `std::mutex` mutation. If a future pluginval drops the entitlement, the rtsan run aborts visibly.
 
 ### Tools added
 - clangd-lsp plugin (Claude Code) with Apple clangd 17, matching Apple Clang. `.clangd` points it at `build/debug/compile_commands.json` (clangd does not search `build/<preset>/`). clangd also runs clang-tidy from `.clang-tidy` with Apple's older check set, so the editor may show fewer findings than `scripts/lint.sh`, which remains the official lint.
@@ -39,6 +41,8 @@
 - `rtsan` preset: use the macOS libc++ and libunwind, not Homebrew's, unless there is a concrete reason with evidence. Done 2026-12-13: Homebrew Clang by default compiled against its own libc++ 23 headers but linked the system libc++, a mismatch. Every C++ target now uses the SDK's libc++ headers; `otool -L` shows the test binary and the plugin link only `/usr/lib/libc++.1.dylib` and the RTSan runtime from Homebrew, and no libunwind of their own.
 - `scripts/test.sh` always runs `rtsan`; the CI runner will have to install and cache LLVM.
 - Manual checks in Live (author): H2 (save and reopen a set) and a MIDI Map mapping.
+- CI: run pluginval with a different random seed on each run, always printed, so the exploratory part is not lost. Local runs keep the fixed seed.
+- Steinberg's VST3 validator: pluginval skips it ("validator path hasn't been set") because it needs a separate binary. Adding it is a new dependency and needs approval.
 
 ### Process notes (author side)
 - Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
