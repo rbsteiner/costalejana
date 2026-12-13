@@ -339,6 +339,8 @@ Rule of thumb: **tests protect safety and behaviour; the ear decides character.*
 
 A console executable (`costalejana-render`) that instantiates the processor without any host, feeds it a test signal with a given parameter script and block size, and writes the output (WAV) plus measured metrics (JSON).
 
+Built incrementally. Slice 0 provides the render library (generated signals, block-size plans, NaN/Inf check) used by the render tests. The `costalejana-render` executable (WAV and JSON output) is added in the first slice that needs to listen to renders. Pink noise is added when a metric needs it; slice 0 uses white noise.
+
 **Test signals**
 - Generated in code, deterministic: silence, impulse, 220 Hz sine, seeded pink noise, sine sweep.
 - Recorded by the author, stored in `tests/fixtures/`: a drone, a single guitar chord, a short percussive hit. Short (about 10 s), mono, 48 kHz.
