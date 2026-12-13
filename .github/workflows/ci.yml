@@ -21,7 +21,8 @@ jobs:
     # line does. Must be arm64: the rtsan preset and the scripts expect
     # Homebrew under /opt/homebrew.
     runs-on: macos-15
-    timeout-minutes: 60
+    # About twice the duration of a normal run (14 min in run 49158658517).
+    timeout-minutes: 30
     env:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       HOMEBREW_NO_ENV_HINTS: 1
