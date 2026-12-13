@@ -22,11 +22,11 @@ if ! cmake --build --preset "$preset" >"$log_dir/build.log" 2>&1; then
     exit 1
 fi
 
-# Unit tests (Catch2, registered with CTest).
+# Unit and render tests (Catch2, registered with CTest).
 if ! ctest --test-dir "build/$preset" --output-on-failure >"$log_dir/ctest.log" 2>&1; then
-    echo "test: unit tests failed (full log: $log_dir/ctest.log)" >&2
+    echo "test: unit or render tests failed (full log: $log_dir/ctest.log)" >&2
     grep -E "Failed|FAILED|REQUIRE|CHECK|with expansion" -A2 "$log_dir/ctest.log" | head -40 >&2
     exit 1
 fi
 
-echo "test: unit $(grep -E 'tests passed' "$log_dir/ctest.log")"
+echo "test: unit and render $(grep -E 'tests passed' "$log_dir/ctest.log")"

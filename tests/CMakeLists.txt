@@ -6,6 +6,7 @@ add_executable(CostalejanaTests
     unit/plugin/ParametersTests.cpp
     unit/plugin/PluginProcessorTests.cpp
     unit/plugin/StateTests.cpp
+    render/RenderTests.cpp
 )
 
 # The render library brings the plugin's shared code, with the JUCE include

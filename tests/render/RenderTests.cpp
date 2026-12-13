@@ -1,0 +1,171 @@
+#include "render/Metrics.h"
+#include "render/Renderer.h"
+#include "render/Signals.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <array>
+#include <string>
+#include <vector>
+
+// Render tests (SPEC 4.1): the whole processor, offline, measured. Renders run
+// at 48 kHz (SPEC 3).
+
+namespace
+{
+
+using costalejana::render::BlockSizes;
+using costalejana::render::ParameterValue;
+using costalejana::render::RenderSettings;
+using costalejana::render::renderThroughProcessor;
+
+constexpr double sampleRate = 48000.0;
+constexpr double renderSeconds = 2.0;
+constexpr juce::int64 noiseSeed = 1234;
+
+// B11 tolerance (SPEC 3.2).
+constexpr float blockSizeTolerance = 1e-6f;
+
+// Stereo input with the same signal in both channels: what Live always feeds.
+[[nodiscard]] juce::AudioBuffer<float> toStereo(const juce::AudioBuffer<float>& mono)
+{
+    juce::AudioBuffer<float> stereo(2, mono.getNumSamples());
+    stereo.copyFrom(0, 0, mono, 0, 0, mono.getNumSamples());
+    stereo.copyFrom(1, 0, mono, 0, 0, mono.getNumSamples());
+    return stereo;
+}
+
+// Values away from every default, so a render that ignored them would differ
+// from one that applied them once parameters have an effect.
+[[nodiscard]] std::vector<ParameterValue> nonDefaultParameters()
+{
+    return {
+        {.id = "space", .value = 0.8f},    {.id = "shimmer", .value = 0.7f},
+        {.id = "tone", .value = 0.2f},     {.id = "mix", .value = 1.0f},
+        {.id = "interval", .value = 2.0f}, {.id = "freeze", .value = 0.0f},
+    };
+}
+
+[[nodiscard]] std::string describe(const std::vector<ParameterValue>& parameters)
+{
+    juce::String text;
+    for (const auto& [id, value] : parameters)
+    {
+        text << id << "=" << juce::String(value, 9) << " ";
+    }
+    return text.trimEnd().toStdString();
+}
+
+} // namespace
+
+TEST_CASE("B8: two renders with the same input and settings are bit-identical", "[render]")
+{
+    const auto input =
+        toStereo(costalejana::render::whiteNoise(sampleRate, renderSeconds, noiseSeed));
+    const RenderSettings settings{
+        .sampleRate = sampleRate,
+        .blockSizes = BlockSizes::random(1024, 99),
+        .parameters = nonDefaultParameters(),
+    };
+    INFO("input: white noise, seed " << noiseSeed << "; block sizes: random up to 1024, seed 99; "
+                                     << describe(settings.parameters));
+
+    const auto first = renderThroughProcessor(input, settings);
+    const auto second = renderThroughProcessor(input, settings);
+
+    CHECK(costalejana::render::bitIdentical(first, second));
+}
+
+TEST_CASE("B11: the output does not depend on the block size", "[render]")
+{
+    const auto input =
+        toStereo(costalejana::render::whiteNoise(sampleRate, renderSeconds, noiseSeed));
+    const auto parameters = nonDefaultParameters();
+    const auto reference = renderThroughProcessor(
+        input,
+        {.sampleRate = sampleRate, .blockSizes = BlockSizes::fixed(1), .parameters = parameters});
+
+    constexpr juce::int64 blockSeed = 7;
+    const auto [description, blockSizes] =
+        GENERATE_COPY(std::pair{std::string("fixed 32"), BlockSizes::fixed(32)},
+                      std::pair{std::string("fixed 128"), BlockSizes::fixed(128)},
+                      std::pair{std::string("fixed 1024"), BlockSizes::fixed(1024)},
+                      std::pair{std::string("random up to 1024, seed ") + std::to_string(blockSeed),
+                                BlockSizes::random(1024, blockSeed)});
+    INFO("block sizes: " << description << " (reference: fixed 1); input: white noise, seed "
+                         << noiseSeed << "; " << describe(parameters));
+
+    const auto output = renderThroughProcessor(
+        input, {.sampleRate = sampleRate, .blockSizes = blockSizes, .parameters = parameters});
+
+    CHECK(costalejana::render::maxAbsoluteDifference(output, reference) < blockSizeTolerance);
+}
+
+TEST_CASE("S1: no NaN or Inf over a seeded sweep of the parameter space", "[render]")
+{
+    constexpr juce::int64 sweepSeed = 20261213;
+    constexpr int randomCombinations = 32;
+
+    // Every random combination of the four knobs gets one (Interval, Freeze)
+    // pair, rotating through all six, so each pair is covered explicitly at the
+    // cost of one render per combination and signal.
+    std::vector<std::vector<ParameterValue>> combinations;
+    combinations.push_back({
+        {.id = "space", .value = 0.0f},
+        {.id = "shimmer", .value = 0.0f},
+        {.id = "tone", .value = 0.0f},
+        {.id = "mix", .value = 0.0f},
+        {.id = "interval", .value = 0.0f},
+        {.id = "freeze", .value = 0.0f},
+    });
+    combinations.push_back({
+        {.id = "space", .value = 1.0f},
+        {.id = "shimmer", .value = 1.0f},
+        {.id = "tone", .value = 1.0f},
+        {.id = "mix", .value = 1.0f},
+        {.id = "interval", .value = 2.0f},
+        {.id = "freeze", .value = 1.0f},
+    });
+    juce::Random random(sweepSeed);
+    for (int i = 0; i < randomCombinations; ++i)
+    {
+        const auto pair = i % 6;
+        combinations.push_back({
+            {.id = "space", .value = random.nextFloat()},
+            {.id = "shimmer", .value = random.nextFloat()},
+            {.id = "tone", .value = random.nextFloat()},
+            {.id = "mix", .value = random.nextFloat()},
+            {.id = "interval", .value = static_cast<float>(pair % 3)},
+            {.id = "freeze", .value = pair >= 3 ? 1.0f : 0.0f},
+        });
+    }
+
+    const std::array signals{
+        std::pair{std::string("silence"), costalejana::render::silence(sampleRate, renderSeconds)},
+        std::pair{std::string("impulse"), costalejana::render::impulse(sampleRate, renderSeconds)},
+        std::pair{std::string("white noise, seed ") + std::to_string(noiseSeed),
+                  costalejana::render::whiteNoise(sampleRate, renderSeconds, noiseSeed)},
+        std::pair{std::string("sine 220 Hz"),
+                  costalejana::render::sine(sampleRate, renderSeconds, 220.0)},
+    };
+
+    size_t index = 0;
+    for (const auto& parameters : combinations)
+    {
+        for (const auto& [signalName, signal] : signals)
+        {
+            INFO("sweep seed " << sweepSeed << ", combination " << index
+                               << " (0 and 1 are the corners); " << describe(parameters)
+                               << "; signal: " << signalName);
+            const auto output =
+                renderThroughProcessor(toStereo(signal), {
+                                                             .sampleRate = sampleRate,
+                                                             .blockSizes = BlockSizes::fixed(512),
+                                                             .parameters = parameters,
+                                                         });
+            CHECK_FALSE(costalejana::render::containsNonFinite(output));
+        }
+        ++index;
+    }
+}
