@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Security review of a slice diff, including build and CI changes. Run once per slice, and before each commit that changes .github/, scripts/ or CMake files.
+description: Security review of a slice diff, including build and CI changes. Run once per slice, and before each commit that modifies .github/, adds or changes a script in scripts/, changes a dependency or anything downloaded, changes compiler or linker flags or injects libraries, or writes or installs anything outside the repository. Not needed for adding or removing project source files in existing CMake lists.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---

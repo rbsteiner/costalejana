@@ -104,4 +104,4 @@
   - 4.3, click detector bullet, replaced by: `- Click detector: the third difference of the signal (a cheap high-pass) is measured as RMS in 1 ms windows; a window more than 12 dB (*indicative*) above the median of the surrounding 50 ms is a click.`
   - 4.9, slice 1 row: `| 1. Delay line + feedback | Basic loop with smoothing, soft limiter on the wet output | B6, S2, S3 (basic), S5, S6 (basic: zero-mean inputs only, until the DC blocker) |`
   - 4.9, slice 4 row: `| 4. Shimmer loop + loop chain | Shifter in the loop, HPF, Tone, saturation, DC blocker | S3 (full), S6 (full), B7 |`
-- `.claude/agents/security-reviewer.md`: the author updates the description to the new review rule (the sandbox blocks the agent from writing there).
+- `.claude/agents/security-reviewer.md`: the author updates the description to the new review rule (the sandbox blocks the agent from writing there). Done 2026-12-14 by the author.
