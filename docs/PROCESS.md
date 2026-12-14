@@ -70,3 +70,29 @@
 - Agent mistakes: a SPEC contradiction fixed by adding a line without removing the old one (author, diff review); lint.sh failed with no sources and was called a limitation (author); mutation runs read a previous binary's results after a failed build (agent); maxAbsoluteDifference dropped NaN through std::max (agent); a commit attempted with a Claude Co-Authored-By line (permission check).
 - Changes made because of them: every commit passes every existing check; mutation runs check the build before reading results; float metrics handle NaN explicitly; every decision is recorded in code or docs before the session ends; test.sh stops on a build failure (verified by mutation).
 - Review findings: 3 fixed (HTTPS-only download, B9 rejection test, B1 render test), 6 accepted (nested XML refuted by experiment, Homebrew paths, lenient percent text, per-block channel query, 1-channel buffer case, release-only assert), 4 deferred (CI, state format version, two notes on exact step comparison).
+
+## Slice 1: delay line + feedback (running notes)
+
+### Plan decisions (author, 2026-12-14)
+- One fixed-length delay line with feedback, 97 ms (indicative): 100 ms would put 220 Hz, the B6 and S6 test tone, on a comb resonance peak. Space drives only the loop gain, through `int_decay` (the Space column of `MacroCurves`, brought forward from slice 6); it does not change the delay length (`int_size` belongs to the FDN), so a Space jump cannot glide the pitch.
+- Mix takes effect (equal-power, SPEC 1.3). Shimmer, Tone, Interval and Freeze still have no effect; B6 passes trivially for Shimmer and Tone until slices 3 and 4 and cannot be proven by mutation before then.
+- The wet signal is mono, copied to both channels (decorrelation is slice 2).
+- Smoothing: 30 ms linear ramp on the loop gain and Mix, to be tuned by ear.
+- `getTailLengthSeconds()` returns the current RT60 of Space.
+- The soft limiter (S2) comes forward from slice 4. Before implementing it, the agent explains how S3 still detects a runaway the limiter would flatten.
+- S3 short-term RMS window: 400 ms, longer than the delay. Input: 2 s of white noise, then 120 s of silence.
+- S6 in slice 1 uses zero-mean inputs only (220 Hz sine over a whole number of cycles, silence); the full input set waits for the DC blocker (slice 4). White noise averages about 8e-4 over 10 s on its own, and the comb amplifies DC.
+- S5: "silence" means a tail decaying into silence (impulse at Space 0). Timing alone may not fail without flush-to-zero on Apple Silicon (to be verified), so an extra deterministic test checks that the tail holds no subnormal values.
+- Click detector: third difference as a cheap high-pass, RMS in 1 ms windows, a click when one exceeds the median of the surrounding 50 ms by more than 12 dB (indicative).
+- B6 "within one block": the value changes between two blocks, as host automation does.
+- Deferred: the `costalejana-render` executable (listening in Live is enough), interpolated delay reads (slice 2).
+- SPEC text changes are sent to the author before they are committed.
+
+### Agent mistakes
+- The mutation script restored each file with `mv` from a copy made before the mutation, so the restored file was older than the mutant's object file and Ninja did not recompile it: the debug binary kept the last mutation. Detected by the agent when `scripts/test.sh` failed right after the mutation runs. The mutation results themselves were valid (each mutant was newer than its object). Fixed: the script touches the restored file and rebuilds. Lesson: restoring a file must leave the build in the original state, not just the source.
+
+### Constraints discovered
+- clang-tidy (LLVM 23) flags every `container[i]` with `cppcoreguidelines-pro-bounds-avoid-unchecked-container-access`. Disabled for the same reason as `pro-bounds-constant-array-index`; libc++ hardening (fast mode) in the debug and rtsan presets traps out-of-range indexing instead. Verified by mutation: a one-past-the-end read trapped (SIGTRAP) in debug and read garbage silently in release.
+- The macOS SDK ships libc++ 20.1 with hardening off by default. JUCE writes files from compile definitions, so the hardening definition cannot use a language generator expression.
+- `-Wfloat-equal` forbids `==` on floats; exact comparisons in tests use Catch2's `WithinULP(expected, 0)`.
+- The sandbox blocks writes to `.claude/agents/` and running processes under lldb.
