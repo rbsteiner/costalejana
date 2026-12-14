@@ -4,6 +4,7 @@ include(Catch)
 
 add_executable(CostalejanaTests
     unit/dsp/DelayLineTests.cpp
+    unit/dsp/LoopGainTests.cpp
     unit/plugin/ParametersTests.cpp
     unit/plugin/PluginProcessorTests.cpp
     unit/plugin/StateTests.cpp
