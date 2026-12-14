@@ -1,0 +1,78 @@
+#include "plugin/MacroCurves.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <array>
+#include <cmath>
+#include <limits>
+
+// Macro curve unit tests (SPEC 4.2): interpolation hits every breakpoint
+// exactly and is monotonic where the table is monotonic.
+
+namespace
+{
+
+using Catch::Matchers::WithinRel;
+using Catch::Matchers::WithinULP;
+using costalejana::macro::Breakpoint;
+using costalejana::macro::evaluate;
+using costalejana::macro::spaceToDecaySeconds;
+
+} // namespace
+
+TEST_CASE("Macro curves: Space to decay hits every breakpoint exactly", "[unit][macro]")
+{
+    for (const auto& [macro, value] : spaceToDecaySeconds)
+    {
+        INFO("Space " << macro);
+        CHECK_THAT(evaluate(spaceToDecaySeconds, macro), WithinULP(value, 0));
+    }
+}
+
+TEST_CASE("Macro curves: breakpoints are hit exactly even where float rounding would miss",
+          "[unit][macro]")
+{
+    // From 20 to 0.3, the textbook a + t * (b - a) at t = 1 gives 0.29999924
+    // in float, not 0.3. A falling curve like this one (a high value before a
+    // low one) can appear in any future table.
+    constexpr std::array falling{
+        Breakpoint{.macro = 0.0f, .value = 20.0f},
+        Breakpoint{.macro = 1.0f, .value = 0.3f},
+    };
+
+    CHECK_THAT(evaluate(falling, 1.0f), WithinULP(0.3f, 0));
+}
+
+TEST_CASE("Macro curves: Space to decay is linear between breakpoints", "[unit][macro]")
+{
+    // Halfway between Space 0 (0.8 s) and 0.25 (2.5 s), and between 0.75
+    // (15 s) and 1 (60 s).
+    CHECK_THAT(evaluate(spaceToDecaySeconds, 0.125f), WithinRel(1.65f, 1e-6f));
+    CHECK_THAT(evaluate(spaceToDecaySeconds, 0.875f), WithinRel(37.5f, 1e-6f));
+}
+
+TEST_CASE("Macro curves: Space to decay never decreases", "[unit][macro]")
+{
+    constexpr int steps = 1000;
+    float previous = evaluate(spaceToDecaySeconds, 0.0f);
+    for (int step = 1; step <= steps; ++step)
+    {
+        const float space = static_cast<float>(step) / steps;
+        const float decay = evaluate(spaceToDecaySeconds, space);
+        INFO("Space " << space);
+        CHECK(decay >= previous);
+        previous = decay;
+    }
+}
+
+TEST_CASE("Macro curves: values outside the table hold the end values", "[unit][macro]")
+{
+    const float first = spaceToDecaySeconds.front().value;
+    const float last = spaceToDecaySeconds.back().value;
+
+    CHECK_THAT(evaluate(spaceToDecaySeconds, -1.0f), WithinULP(first, 0));
+    CHECK_THAT(evaluate(spaceToDecaySeconds, 2.0f), WithinULP(last, 0));
+    CHECK_THAT(evaluate(spaceToDecaySeconds, std::numeric_limits<float>::quiet_NaN()),
+               WithinULP(first, 0));
+}
