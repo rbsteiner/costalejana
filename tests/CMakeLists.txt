@@ -3,6 +3,7 @@ list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
 include(Catch)
 
 add_executable(CostalejanaTests
+    unit/dsp/DelayLineTests.cpp
     unit/plugin/ParametersTests.cpp
     unit/plugin/PluginProcessorTests.cpp
     unit/plugin/StateTests.cpp

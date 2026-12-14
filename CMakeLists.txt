@@ -64,6 +64,7 @@ juce_add_plugin(Costalejana
 
 target_sources(Costalejana
     PRIVATE
+        src/dsp/DelayLine.cpp
         src/plugin/Parameters.cpp
         src/plugin/PluginProcessor.cpp
         src/plugin/State.cpp
