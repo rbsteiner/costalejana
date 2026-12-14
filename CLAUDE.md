@@ -26,7 +26,7 @@ Source of truth, in this order:
 1. **One slice per session.** Work only on the slice requested (SPEC 4.9).
 2. **Plan first.** Present the plan (files, approach, criteria covered, open questions) and wait for approval before writing code.
 3. **Implement in small commits.** Conventional commit messages: `feat:`, `fix:`, `test:`, `docs:`, `build:`, `refactor:`, `ci:`. Before every commit, run the build, scripts/lint.sh and the tests that exist at that point, and report the result in one line. Never commit on a known failure.
-4. **Review before declaring done.** Once per slice, run the `code-reviewer` and `security-reviewer` subagents (`.claude/agents/`) on the slice diff. Fix or explicitly report every finding. Before committing changes to `.github/`, `scripts/` or CMake files, run `security-reviewer` on the diff.
+4. **Review before declaring done.** Once per slice, run the `code-reviewer` and `security-reviewer` subagents (`.claude/agents/`) on the slice diff. Fix or explicitly report every finding. Run `security-reviewer` before committing a change that modifies `.github/`; adds or changes a script in `scripts/`; adds, removes or updates a dependency or anything downloaded; changes compiler or linker flags or injects libraries; or writes or installs anything outside the repository. Adding or removing project source files in existing CMake lists does not require it. Everything else is reviewed at slice close.
 5. **Close the slice.** Run the full test suite, report results against the slice's acceptance criteria, list what must be checked by ear, and draft a `docs/PROCESS.md` entry for any significant mistake.
 
 ## Technical rules
@@ -76,7 +76,7 @@ Inside `processBlock` and everything it calls:
 - **Never read or search the JUCE source tree, `build/` or other third-party code in bulk.** Open a specific JUCE header only to confirm a specific API.
 - Read only the files and sections needed for the current task. Do not re-read files already in context.
 - Test and build scripts print **summaries**: failures with their relevant lines, not full logs. When running commands, filter output (`tail`, `grep`) instead of reading thousands of lines.
-- Use subagents only when they save context (isolated searches, reviews), not by default. Reviewers run **once per slice**, on the slice diff only, plus `security-reviewer` before each commit that changes `.github/`, `scripts/` or CMake files (Workflow, point 4).
+- Use subagents only when they save context (isolated searches, reviews), not by default. Reviewers run **once per slice**, on the slice diff only, plus `security-reviewer` before the commits listed in Workflow, point 4.
 - Keep this file short. Detail belongs in `docs/`.
 
 ## Testing rules
