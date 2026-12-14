@@ -96,9 +96,10 @@
 - The macOS SDK ships libc++ 20.1 with hardening off by default. JUCE writes files from compile definitions, so the hardening definition cannot use a language generator expression.
 - `-Wfloat-equal` forbids `==` on floats; exact comparisons in tests use Catch2's `WithinULP(expected, 0)`.
 - The sandbox blocks writes to `.claude/agents/` and running processes under lldb.
+- libc++ hardening on the CI runner (Xcode 26.3 SDK): run 49265315326 was green in 14 min 22 s versus 13 min 43 s before, no measurable cost.
 
 ### Pending
-- SPEC changes approved by the author (2026-12-14), to apply in a `docs:` commit at the start of the next session, before block 2. Exact texts:
+- SPEC changes approved by the author (2026-12-14), to apply in a `docs:` commit at the start of the next session, before block 2. Done 2026-12-14. Exact texts:
   - 3.1, S3 row: `| S3 | No runaway: with Space and Shimmer at 1 and Freeze off, after 2 s of white noise peaking at -50 dBFS, the short-term RMS (400 ms windows) never rises more than 1 dB above its level 2 s after the input stopped, over 120 s. The low input level keeps a healthy loop below the wet limiter, so the limiter cannot hide a runaway. | Auto |`
   - 3.1, S5 row: `| S5 | Processing silence does not cost more than 1.5 x the time of processing a normal signal (no denormal CPU spikes). Silence is the tail of an impulse decaying into silence at Space 0; the normal signal is white noise. That tail also contains no subnormal values. | Auto |`
   - 4.3, click detector bullet, replaced by: `- Click detector: the third difference of the signal (a cheap high-pass) is measured as RMS in 1 ms windows; a window more than 12 dB (*indicative*) above the median of the surrounding 50 ms is a click.`

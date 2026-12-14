@@ -264,9 +264,9 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 |---|---|---|
 | S1 | Output never contains NaN or Inf, for any parameter combination and any test signal (including silence, impulses, full-scale noise and full-scale sine). Checked with a seeded random sweep over the parameter space. | Auto |
 | S2 | With Mix at 100 %, output peak never exceeds -0.1 dBFS. (With Mix below 100 % the dry signal passes untouched, so total level is the host's responsibility.) | Auto |
-| S3 | No runaway: with Space and Shimmer at 1 and Freeze off, after the input stops, the short-term RMS never rises more than 1 dB above its level 2 s after the input stopped, over 120 s. | Auto |
+| S3 | No runaway: with Space and Shimmer at 1 and Freeze off, after 2 s of white noise peaking at -50 dBFS, the short-term RMS (400 ms windows) never rises more than 1 dB above its level 2 s after the input stopped, over 120 s. The low input level keeps a healthy loop below the wet limiter, so the limiter cannot hide a runaway. | Auto |
 | S4 | With Freeze off, after the input stops, output falls below -100 dBFS within 2 x RT60 of the current setting (plus 1 s margin). | Auto |
-| S5 | Processing silence does not cost more than 1.5 x the time of processing a normal signal (no denormal CPU spikes). | Auto |
+| S5 | Processing silence does not cost more than 1.5 x the time of processing a normal signal (no denormal CPU spikes). Silence is the tail of an impulse decaying into silence at Space 0; the normal signal is white noise. That tail also contains no subnormal values. | Auto |
 | S6 | DC offset: mean of the output over 10 s is below 1e-4. | Auto |
 | S7 | No allocation, lock or blocking call on the audio thread (RealtimeSanitizer clean in debug renders, if available on the toolchain; see 4.5). | Auto |
 
@@ -349,7 +349,7 @@ Built incrementally. Slice 0 provides the render library (generated signals, blo
 - Peak, windowed RMS, DC mean, NaN/Inf check.
 - RT60 by Schroeder backward integration.
 - Spectral peaks and spectral centroid (FFT).
-- Click detector: flags sample-to-sample jumps and short bursts of high-frequency energy well above the local baseline.
+- Click detector: the third difference of the signal (a cheap high-pass) is measured as RMS in 1 ms windows; a window more than 12 dB (*indicative*) above the median of the surrounding 50 ms is a click.
 - Inter-channel correlation.
 - Processing time.
 
@@ -396,10 +396,10 @@ A slice is done when:
 | Slice | Content | Criteria introduced |
 |---|---|---|
 | 0. Walking skeleton | Pass-through plugin with the six user parameters (2.2) declared but without DSP effect (output is always dry, Mix ignored), build, test harness, CI, pluginval, loads in Live | B1, B8, B9 (layouts only), B11, P2, H1, H2, H3, S1, S7 |
-| 1. Delay line + feedback | Basic loop with smoothing | B6, S3 (basic), S5, S6 |
+| 1. Delay line + feedback | Basic loop with smoothing, soft limiter on the wet output | B6, S2, S3 (basic), S5, S6 (basic: zero-mean inputs only, until the DC blocker) |
 | 2. Pre-diffusion + FDN tank | The reverb itself | B2, B9 (decorrelation), B10 (RT60), S4 |
 | 3. Pitch shifter | Grain shifter, tested alone | B5, B10 (pitch) |
-| 4. Shimmer loop + loop chain | Shifter in the loop, HPF, Tone, saturation, DC blocker | S2, S3 (full), B7 |
+| 4. Shimmer loop + loop chain | Shifter in the loop, HPF, Tone, saturation, DC blocker | S3 (full), S6 (full), B7 |
 | 5. Freeze | Freeze behaviour and transitions | B3, B4 |
 | 6. Macros + dev mode | Macro curves, dev mode, snapshots, tuning sessions | H4, C3 |
 | 7. Polish | Auto gain, final tuning, reference renders | P1, C1, C2 |
