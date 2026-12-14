@@ -349,7 +349,7 @@ Built incrementally. Slice 0 provides the render library (generated signals, blo
 - Peak, windowed RMS, DC mean, NaN/Inf check.
 - RT60 by Schroeder backward integration.
 - Spectral peaks and spectral centroid (FFT).
-- Click detector: the third difference of the signal (a cheap high-pass) is measured as RMS in 1 ms windows; a window more than 12 dB (*indicative*) above the median of the surrounding 50 ms is a click.
+- Click detector: the third difference of the signal (a cheap high-pass) is measured as RMS in 1 ms windows; a window more than 12 dB (*indicative*) above the median of the surrounding 50 ms is a click. Windows below an absolute floor of -120 dB (*indicative*) are ignored and the median is floored there, so silence does not make every sound a click.
 - Inter-channel correlation.
 - Processing time.
 
