@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 
 namespace costalejana::render
 {
@@ -15,6 +16,32 @@ namespace
 [[nodiscard]] bool sameShape(const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
 {
     return a.getNumChannels() == b.getNumChannels() && a.getNumSamples() == b.getNumSamples();
+}
+
+// Sum of squares and plain sum of samples [start, start + count) of one
+// channel, in double so that long renders do not lose precision. Infinity when
+// any sample is not finite.
+struct Sums
+{
+    double squares = 0.0;
+    double values = 0.0;
+};
+
+[[nodiscard]] Sums sumsOf(const juce::AudioBuffer<float>& buffer, int channel, int start, int count)
+{
+    Sums sums;
+    for (int sample = start; sample < start + count; ++sample)
+    {
+        const auto value = static_cast<double>(buffer.getSample(channel, sample));
+        if (!std::isfinite(value))
+        {
+            constexpr auto infinity = std::numeric_limits<double>::infinity();
+            return {.squares = infinity, .values = infinity};
+        }
+        sums.squares += value * value;
+        sums.values += value;
+    }
+    return sums;
 }
 
 } // namespace
@@ -75,6 +102,33 @@ bool bitIdentical(const juce::AudioBuffer<float>& a, const juce::AudioBuffer<flo
         }
     }
     return true;
+}
+
+std::vector<float> windowedRms(const juce::AudioBuffer<float>& buffer, int channel,
+                               double windowSeconds, double sampleRate)
+{
+    const auto windowSamples = static_cast<int>(std::lround(windowSeconds * sampleRate));
+    if (windowSamples < 1)
+    {
+        throw std::invalid_argument("RMS window must be at least one sample long");
+    }
+
+    const auto numWindows = buffer.getNumSamples() / windowSamples;
+    std::vector<float> rms;
+    rms.reserve(static_cast<std::size_t>(numWindows));
+    for (int window = 0; window < numWindows; ++window)
+    {
+        const auto sums = sumsOf(buffer, channel, window * windowSamples, windowSamples);
+        rms.push_back(static_cast<float>(std::sqrt(sums.squares / windowSamples)));
+    }
+    return rms;
+}
+
+float mean(const juce::AudioBuffer<float>& buffer, int channel)
+{
+    const auto numSamples = buffer.getNumSamples();
+    const auto sums = sumsOf(buffer, channel, 0, numSamples);
+    return static_cast<float>(sums.values / numSamples);
 }
 
 } // namespace costalejana::render

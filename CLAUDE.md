@@ -55,6 +55,7 @@ Inside `processBlock` and everything it calls:
 - `src/plugin/`: JUCE processor, parameters, editor, state.
 - `tests/unit/`, `tests/render/`: tests.
 - `tests/unit/plugin/`: tests of the JUCE processor, parameters and state (not isolated DSP, not renders).
+- `tests/unit/render/`: unit tests of the render tooling (metrics, click detector, renderer).
 - `tests/fixtures/`: input audio. Do not modify.
 - `tests/reference/`: approved reference metrics. Do not modify.
 - `tools/render/`: offline render harness.

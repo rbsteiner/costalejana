@@ -2,6 +2,8 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <vector>
+
 // Measurements on rendered audio (SPEC 4.3). Only what the current slice's
 // tests need; the rest of 4.3 is added with the slices that use it.
 namespace costalejana::render
@@ -20,5 +22,16 @@ namespace costalejana::render
 // difference: it also tells -0.0 from 0.0 and compares NaNs.
 [[nodiscard]] bool bitIdentical(const juce::AudioBuffer<float>& a,
                                 const juce::AudioBuffer<float>& b);
+
+// RMS of consecutive, non-overlapping windows of one channel. A trailing
+// partial window is dropped: too short to compare with the others. A window
+// containing NaN or Inf gives +infinity, so it fails any upper bound however
+// the check is written (a NaN would pass `!(rms > limit)`). Throws
+// std::invalid_argument for a window shorter than one sample.
+[[nodiscard]] std::vector<float> windowedRms(const juce::AudioBuffer<float>& buffer, int channel,
+                                             double windowSeconds, double sampleRate);
+
+// Mean of one channel (DC offset, S6). NaN or Inf gives +infinity, as above.
+[[nodiscard]] float mean(const juce::AudioBuffer<float>& buffer, int channel);
 
 } // namespace costalejana::render
