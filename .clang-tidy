@@ -12,6 +12,7 @@ Checks: >
   -cppcoreguidelines-avoid-magic-numbers,
   -readability-identifier-length,
   -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -readability-math-missing-parentheses,
   -bugprone-easily-swappable-parameters,
   -modernize-use-trailing-return-type,
@@ -33,6 +34,12 @@ Checks: >
 #   Flags every array[i] with a runtime index and asks for gsl::at, which is a
 #   new dependency. Delay lines and the Hadamard matrix index arrays in every
 #   sample. Bounds are covered by unit tests and sanitizers instead.
+#
+# cppcoreguidelines-pro-bounds-avoid-unchecked-container-access:
+#   Same reason: flags every container[i] and asks for .at(), which throws
+#   (forbidden on the audio thread), or gsl::at, a new dependency. The debug
+#   and rtsan presets enable libc++ hardening instead, so an out-of-range
+#   index traps in tests (CMakeLists.txt).
 #
 # readability-math-missing-parentheses:
 #   Forces parentheses in a * b + c. Filter equations are written that way in
