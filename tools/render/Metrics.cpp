@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <stdexcept>
 
 namespace costalejana::render
@@ -42,6 +43,46 @@ struct Sums
         sums.values += value;
     }
     return sums;
+}
+
+// x[n] - 3x[n-1] + 3x[n-2] - x[n-3], the third difference. The first three
+// samples have no full history and are left at zero.
+[[nodiscard]] juce::AudioBuffer<float> thirdDifference(const juce::AudioBuffer<float>& buffer,
+                                                       int channel)
+{
+    const auto numSamples = buffer.getNumSamples();
+    juce::AudioBuffer<float> difference(1, numSamples);
+    difference.clear();
+    for (int sample = 3; sample < numSamples; ++sample)
+    {
+        const auto at = [&](int offset) { return buffer.getSample(channel, sample - offset); };
+        difference.setSample(0, sample, at(0) - (3.0f * at(1)) + (3.0f * at(2)) - at(3));
+    }
+    return difference;
+}
+
+// Median of the windows within `radius` of `centre`, the centre itself left
+// out. Near the ends of the signal there are fewer neighbours.
+[[nodiscard]] float medianAround(std::span<const float> values, std::size_t centre,
+                                 std::size_t radius)
+{
+    const auto first = centre - std::min(centre, radius);
+    const auto last = std::min(values.size() - 1, centre + radius);
+    std::vector<float> neighbours;
+    for (auto index = first; index <= last; ++index)
+    {
+        if (index != centre)
+        {
+            neighbours.push_back(values[index]);
+        }
+    }
+    if (neighbours.empty())
+    {
+        return 0.0f;
+    }
+    const auto middle = neighbours.begin() + static_cast<std::ptrdiff_t>(neighbours.size() / 2);
+    std::nth_element(neighbours.begin(), middle, neighbours.end());
+    return *middle;
 }
 
 } // namespace
@@ -129,6 +170,32 @@ float mean(const juce::AudioBuffer<float>& buffer, int channel)
     const auto numSamples = buffer.getNumSamples();
     const auto sums = sumsOf(buffer, channel, 0, numSamples);
     return static_cast<float>(sums.values / numSamples);
+}
+
+std::vector<int> findClicks(const juce::AudioBuffer<float>& buffer, int channel, double sampleRate,
+                            const ClickDetectorSettings& settings)
+{
+    const auto rms =
+        windowedRms(thirdDifference(buffer, channel), 0, settings.windowSeconds, sampleRate);
+    const auto windowSamples = static_cast<int>(std::lround(settings.windowSeconds * sampleRate));
+    const auto radius = static_cast<std::size_t>(
+        std::lround(settings.contextSeconds / 2.0 / settings.windowSeconds));
+    const auto threshold = juce::Decibels::decibelsToGain(settings.thresholdDb);
+    // Over silence the median is zero and any sound would stand out. The
+    // floor also means a window quieter than it can never be a click. JUCE
+    // returns 0 for anything at or below -100 dB unless told otherwise.
+    const auto floor = juce::Decibels::decibelsToGain(settings.floorDb, -1000.0f);
+
+    std::vector<int> clicks;
+    for (std::size_t window = 0; window < rms.size(); ++window)
+    {
+        const auto baseline = std::max(medianAround(rms, window, radius), floor);
+        if (rms[window] > baseline * threshold)
+        {
+            clicks.push_back(static_cast<int>(window) * windowSamples);
+        }
+    }
+    return clicks;
 }
 
 } // namespace costalejana::render

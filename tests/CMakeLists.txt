@@ -9,6 +9,7 @@ add_executable(CostalejanaTests
     unit/plugin/ParametersTests.cpp
     unit/plugin/PluginProcessorTests.cpp
     unit/plugin/StateTests.cpp
+    unit/render/ClickDetectorTests.cpp
     unit/render/MetricsTests.cpp
     render/RenderTests.cpp
     rt/AllocationCounter.cpp

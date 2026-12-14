@@ -34,4 +34,23 @@ namespace costalejana::render
 // Mean of one channel (DC offset, S6). NaN or Inf gives +infinity, as above.
 [[nodiscard]] float mean(const juce::AudioBuffer<float>& buffer, int channel);
 
+// Click detector settings (SPEC 4.3). The defaults are the indicative values
+// of the SPEC.
+struct ClickDetectorSettings
+{
+    double windowSeconds = 0.001;
+    double contextSeconds = 0.050;
+    float thresholdDb = 12.0f;
+    float floorDb = -120.0f;
+};
+
+// Start sample of every window of one channel that holds a click (SPEC 4.3).
+// The third difference of the signal is a cheap high-pass: it keeps sudden
+// jumps and strongly attenuates low, steady content. Its RMS is measured in
+// short windows, and a window is a click when it rises more than the
+// threshold above the median of the windows around it.
+[[nodiscard]] std::vector<int> findClicks(const juce::AudioBuffer<float>& buffer, int channel,
+                                          double sampleRate,
+                                          const ClickDetectorSettings& settings = {});
+
 } // namespace costalejana::render
