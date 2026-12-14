@@ -25,6 +25,20 @@ if(COSTALEJANA_RTSAN)
     add_link_options(-fsanitize=realtime)
 endif()
 
+# libc++ hardening (fast mode), set by the debug and rtsan presets: an
+# out-of-range index into a standard container traps instead of reading or
+# writing past the end. It stands in for the bounds checks that clang-tidy
+# does not enforce (see the disabled checks in .clang-tidy). Release builds
+# leave it off, so the plugin installed for Live pays no cost. Set before the
+# dependencies are added, so JUCE, Catch2 and project code all see the same
+# mode.
+option(COSTALEJANA_LIBCXX_HARDENING "Trap out-of-range access in libc++ containers" OFF)
+if(COSTALEJANA_LIBCXX_HARDENING)
+    # No language generator expression: JUCE writes files from the compile
+    # definitions, where it cannot be evaluated. C sources ignore the macro.
+    add_compile_definitions(_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST)
+endif()
+
 include(cmake/Dependencies.cmake)
 
 # Only the live preset turns this on: other builds (debug, release, CI) must

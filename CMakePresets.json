@@ -12,7 +12,10 @@
       "name": "debug",
       "displayName": "Debug",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "COSTALEJANA_LIBCXX_HARDENING": "ON"
+      }
     },
     {
       "name": "release",
@@ -37,7 +40,8 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
         "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
-        "COSTALEJANA_RTSAN": "ON"
+        "COSTALEJANA_RTSAN": "ON",
+        "COSTALEJANA_LIBCXX_HARDENING": "ON"
       }
     }
   ],
