@@ -1,3 +1,4 @@
+#include "dsp/SoftLimiter.h"
 #include "render/Metrics.h"
 #include "render/Renderer.h"
 #include "render/Signals.h"
@@ -277,5 +278,67 @@ TEST_CASE("S2: with Mix at 100 % the output peak never exceeds -0.1 dBFS", "[ren
     {
         INFO("channel " << channel);
         CHECK(output.getMagnitude(channel, 0, output.getNumSamples()) <= ceiling);
+    }
+}
+
+TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after the input",
+          "[render]")
+{
+    constexpr double inputSeconds = 2.0;
+    constexpr double silenceSeconds = 120.0;
+    constexpr double windowSeconds = 0.4;
+    INFO("Space 1, Shimmer 1, Freeze off, Mix 1; 2 s of white noise peaking at -50 dBFS, "
+         "then 120 s of silence; RMS in 400 ms windows");
+
+    auto input =
+        costalejana::render::whiteNoise(sampleRate, inputSeconds + silenceSeconds, noiseSeed);
+    const auto inputSamples = static_cast<int>(std::lround(inputSeconds * sampleRate));
+    input.applyGain(0, inputSamples, juce::Decibels::decibelsToGain(-50.0f));
+    input.clear(inputSamples, input.getNumSamples() - inputSamples);
+
+    const auto output = renderThroughProcessor(input, {
+                                                          .sampleRate = sampleRate,
+                                                          .blockSizes = BlockSizes::fixed(512),
+                                                          .parameters =
+                                                              {
+                                                                  {.id = "space", .value = 1.0f},
+                                                                  {.id = "shimmer", .value = 1.0f},
+                                                                  {.id = "freeze", .value = 0.0f},
+                                                                  {.id = "mix", .value = 1.0f},
+                                                              },
+                                                          .changes = {},
+                                                      });
+
+    // The reference window starts 2 s after the input stopped.
+    const auto referenceWindow =
+        static_cast<std::size_t>(std::lround((inputSeconds + 2.0) / windowSeconds));
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto rms =
+            costalejana::render::windowedRms(output, channel, windowSeconds, sampleRate);
+        REQUIRE(rms.size() > referenceWindow);
+        const auto reference = rms[referenceWindow];
+        INFO("channel " << channel << ": reference "
+                        << juce::Decibels::gainToDecibels(reference, -200.0f) << " dBFS RMS");
+
+        // Validity guard: the limiter would flatten a runaway near its knee,
+        // and a silent loop would pass trivially. Either makes the test
+        // meaningless, so it fails as invalid rather than passing.
+        const auto kneeMinus20Db = costalejana::dsp::softLimiter::knee * 0.1f;
+        if (!(reference <= kneeMinus20Db) ||
+            !(reference >= juce::Decibels::decibelsToGain(-100.0f, -200.0f)))
+        {
+            FAIL("invalid S3 setup: the reference level must sit between -100 dBFS and 20 dB "
+                 "below the wet limiter knee");
+        }
+
+        const auto limit = reference * juce::Decibels::decibelsToGain(1.0f);
+        for (auto window = referenceWindow; window < rms.size(); ++window)
+        {
+            INFO("window at " << static_cast<double>(window) * windowSeconds
+                              << " s: " << juce::Decibels::gainToDecibels(rms[window], -200.0f)
+                              << " dBFS RMS");
+            REQUIRE(rms[window] <= limit);
+        }
     }
 }
