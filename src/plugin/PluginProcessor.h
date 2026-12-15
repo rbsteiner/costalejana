@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../dsp/FeedbackDelay.h"
+#include "../dsp/SCurveSmoother.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -55,16 +56,14 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
 private:
-    using LinearSmoother = juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>;
-
     juce::AudioProcessorValueTreeState parameterState;
     // Owned by parameterState; read on the audio thread without locking.
     std::atomic<float>* space = nullptr;
     std::atomic<float>* mix = nullptr;
 
     dsp::FeedbackDelay loop;
-    LinearSmoother loopGain;
-    LinearSmoother mixLevel;
+    dsp::SCurveSmoother loopGain;
+    dsp::SCurveSmoother mixLevel;
 
     JUCE_LEAK_DETECTOR(PluginProcessor)
 };

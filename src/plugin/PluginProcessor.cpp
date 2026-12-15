@@ -20,7 +20,8 @@ namespace
 // on a resonance peak of the comb (PROCESS.md, slice 1 plan decisions).
 constexpr float loopSeconds = 0.097f;
 
-// Ramp time of the loop gain and Mix (SPEC 1.5; indicative, tuned by ear).
+// S-curve ramp time of the loop gain and Mix (SPEC 1.5; indicative, tuned by
+// ear).
 constexpr double smoothingSeconds = 0.030;
 
 // The delay buffer is sized for the highest supported rate (SPEC 1.5), or the
@@ -65,9 +66,10 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
 
     // Parameters set before playback (a restored session) apply at once,
     // without a ramp from the defaults.
-    loopGain.reset(sampleRate, smoothingSeconds);
+    const auto rampSamples = static_cast<int>(std::lround(smoothingSeconds * sampleRate));
+    loopGain.reset(rampSamples);
     loopGain.setCurrentAndTargetValue(loopGainFor(space->load()));
-    mixLevel.reset(sampleRate, smoothingSeconds);
+    mixLevel.reset(rampSamples);
     mixLevel.setCurrentAndTargetValue(mix->load());
 }
 
