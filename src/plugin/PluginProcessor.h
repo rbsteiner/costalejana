@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../dsp/FeedbackDelay.h"
-#include "../dsp/SCurveSmoother.h"
+#include "../dsp/ParameterSmoother.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -62,8 +62,8 @@ private:
     std::atomic<float>* mix = nullptr;
 
     dsp::FeedbackDelay loop;
-    dsp::SCurveSmoother loopGain;
-    dsp::SCurveSmoother mixLevel;
+    dsp::ParameterSmoother loopGain;
+    dsp::ParameterSmoother mixLevel;
 
     JUCE_LEAK_DETECTOR(PluginProcessor)
 };

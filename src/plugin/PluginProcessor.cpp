@@ -21,7 +21,7 @@ namespace
 // on a resonance peak of the comb (PROCESS.md, slice 1 plan decisions).
 constexpr float loopSeconds = 0.097f;
 
-// S-curve ramp time of the loop gain and Mix (SPEC 1.5; indicative, tuned by
+// Ramp time of the loop gain and Mix (SPEC 1.5; indicative, tuned by
 // ear).
 constexpr double smoothingSeconds = 0.030;
 
@@ -105,6 +105,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     // Parameters change between blocks; the smoothers spread each change over
     // smoothingSeconds, sample by sample.
     loopGain.setTargetValue(loopGainFor(space->load()));
+    const auto lowestLoopGain = loopGainFor(0.0f);
+    const auto highestLoopGain = loopGainFor(1.0f);
     mixLevel.setTargetValue(mix->load());
 
     const auto numSamples = static_cast<std::size_t>(buffer.getNumSamples());
@@ -115,12 +117,15 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         // Sum to mono (SPEC 1.3). Mono input sits in both channels by now,
         // and (x + x) * 0.5 gives back x exactly.
         const auto input = (left[sample] + right[sample]) * 0.5f;
-        const auto wet = dsp::softLimiter::process(loop.process(input, loopGain.getNextValue()));
+        // The smoother can overshoot on a sharp reversal; the loop gain must
+        // stay within the curve's range, below 1.
+        const auto gainNow = std::clamp(loopGain.getNextValue(), lowestLoopGain, highestLoopGain);
+        const auto wet = dsp::softLimiter::process(loop.process(input, gainNow));
 
         // Equal-power crossfade (SPEC 1.3): Mix 0 is dry only, Mix 1 is wet only.
         // The dry gain is cos(mix * pi/2) written as sin((1 - mix) * pi/2): in
         // float, cos(pi/2) is -4.4e-8, not 0, and would leak dry at Mix 1.
-        const auto mixNow = mixLevel.getNextValue();
+        const auto mixNow = std::clamp(mixLevel.getNextValue(), 0.0f, 1.0f);
         const auto dryGain = std::sin((1.0f - mixNow) * halfPi);
         const auto wetGain = std::sin(mixNow * halfPi);
         // The wet signal is mono, copied to both channels (decorrelation is

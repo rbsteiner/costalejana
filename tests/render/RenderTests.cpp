@@ -22,6 +22,7 @@ namespace
 {
 
 using costalejana::render::BlockSizes;
+using costalejana::render::ParameterChange;
 using costalejana::render::ParameterValue;
 using costalejana::render::RenderSettings;
 using costalejana::render::renderThroughProcessor;
@@ -447,4 +448,53 @@ TEST_CASE("S5: processing silence costs at most 1.5 x processing a normal signal
                           << " s (fastest of 5 renders of 12 s)");
 
     CHECK(silenceSeconds <= 1.5 * noiseSeconds);
+}
+
+TEST_CASE("Automated Mix gives the same level at 32 and 512-sample blocks", "[render]")
+{
+    // Mix climbs from 0 to 1 over 1 s with a new value every 1 ms, finer than
+    // either block size, so the target moves at every block, as host
+    // automation does. Smoothing must follow it the same way whatever the
+    // block size; the changes land up to one block apart, hence a tolerance.
+    constexpr double stepSeconds = 0.001;
+    constexpr int steps = 1000;
+    constexpr float toleranceDb = 0.5f;
+    std::vector<ParameterChange> automation;
+    for (int step = 1; step <= steps; ++step)
+    {
+        automation.push_back({
+            .atSeconds = 0.2 + (step * stepSeconds),
+            .id = "mix",
+            .value = static_cast<float>(step) / steps,
+        });
+    }
+
+    const auto input = costalejana::render::fadedIn(
+        costalejana::render::sine(sampleRate, 1.5, 220.0), sampleRate, 0.05);
+    const auto renderWithBlocks = [&](int blockSize)
+    {
+        return renderThroughProcessor(input, {
+                                                 .sampleRate = sampleRate,
+                                                 .blockSizes = BlockSizes::fixed(blockSize),
+                                                 .parameters = {{.id = "mix", .value = 0.0f}},
+                                                 .changes = automation,
+                                             });
+    };
+    const auto small = renderWithBlocks(32);
+    const auto large = renderWithBlocks(512);
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto smallRms = costalejana::render::windowedRms(small, channel, 0.05, sampleRate);
+        const auto largeRms = costalejana::render::windowedRms(large, channel, 0.05, sampleRate);
+        REQUIRE(smallRms.size() == largeRms.size());
+        for (std::size_t window = 0; window < smallRms.size(); ++window)
+        {
+            const auto differenceDb = std::abs(juce::Decibels::gainToDecibels(smallRms[window]) -
+                                               juce::Decibels::gainToDecibels(largeRms[window]));
+            INFO("channel " << channel << ", window at " << static_cast<double>(window) * 0.05
+                            << " s: " << differenceDb << " dB apart");
+            CHECK(differenceDb <= toleranceDb);
+        }
+    }
 }
