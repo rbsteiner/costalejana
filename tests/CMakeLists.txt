@@ -14,6 +14,7 @@ add_executable(CostalejanaTests
     unit/render/ClickDetectorTests.cpp
     unit/render/MetricsTests.cpp
     unit/render/RendererTests.cpp
+    unit/render/SignalsTests.cpp
     render/RenderTests.cpp
     rt/AllocationCounter.cpp
     rt/RealtimeTests.cpp

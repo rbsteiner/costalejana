@@ -1,5 +1,6 @@
 #include "Signals.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace costalejana::render
@@ -53,6 +54,24 @@ juce::AudioBuffer<float> whiteNoise(double sampleRate, double seconds, juce::int
         buffer.setSample(0, sample, random.nextFloat() * 2.0f - 1.0f);
     }
     return buffer;
+}
+
+juce::AudioBuffer<float> fadedIn(juce::AudioBuffer<float> signal, double sampleRate,
+                                 double fadeSeconds)
+{
+    const auto fadeSamples =
+        std::min(static_cast<int>(std::lround(fadeSeconds * sampleRate)), signal.getNumSamples());
+    for (int sample = 0; sample < fadeSamples; ++sample)
+    {
+        const auto progress = static_cast<double>(sample) / fadeSamples;
+        const auto gain = 0.5 - (0.5 * std::cos(juce::MathConstants<double>::pi * progress));
+        for (int channel = 0; channel < signal.getNumChannels(); ++channel)
+        {
+            signal.setSample(channel, sample,
+                             static_cast<float>(gain * signal.getSample(channel, sample)));
+        }
+    }
+    return signal;
 }
 
 } // namespace costalejana::render

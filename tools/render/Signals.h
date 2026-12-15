@@ -19,4 +19,11 @@ namespace costalejana::render
 [[nodiscard]] juce::AudioBuffer<float> whiteNoise(double sampleRate, double seconds,
                                                   juce::int64 seed);
 
+// `signal` with a raised-cosine fade-in over its first `fadeSeconds`: the gain
+// rises smoothly from 0 to 1 and the rest is untouched. Starting a tone
+// abruptly would itself be a click (B6), and its first half cycle would carry
+// DC that a feedback loop amplifies (S6).
+[[nodiscard]] juce::AudioBuffer<float> fadedIn(juce::AudioBuffer<float> signal, double sampleRate,
+                                               double fadeSeconds);
+
 } // namespace costalejana::render

@@ -213,3 +213,42 @@ TEST_CASE("S1: no NaN or Inf over a seeded sweep of the parameter space", "[rend
         ++index;
     }
 }
+
+TEST_CASE("B6: jumping a float parameter 0 to 1 and back between two blocks makes no click",
+          "[render]")
+{
+    // Shimmer and Tone have no effect until slices 3 and 4, so they pass
+    // trivially for now.
+    const auto* jumping = GENERATE("space", "shimmer", "tone", "mix");
+    INFO("jumping " << jumping << "; 220 Hz sine faded in over 50 ms; blocks of 512");
+
+    const auto input = costalejana::render::fadedIn(
+        costalejana::render::sine(sampleRate, 3.0, 220.0), sampleRate, 0.05);
+
+    // Mix 1 unless Mix itself jumps: with no dry signal, nothing masks a
+    // click in the wet path.
+    std::vector<ParameterValue> parameters{{.id = jumping, .value = 0.0f}};
+    if (juce::String(jumping) != "mix")
+    {
+        parameters.push_back({.id = "mix", .value = 1.0f});
+    }
+    const auto output =
+        renderThroughProcessor(input, {
+                                          .sampleRate = sampleRate,
+                                          .blockSizes = BlockSizes::fixed(512),
+                                          .parameters = parameters,
+                                          .changes =
+                                              {
+                                                  {.atSeconds = 1.0, .id = jumping, .value = 1.0f},
+                                                  {.atSeconds = 2.0, .id = jumping, .value = 0.0f},
+                                              },
+                                      });
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto clicks = costalejana::render::findClicks(output, channel, sampleRate);
+        INFO("channel " << channel << ": " << clicks.size() << " clicks, first at sample "
+                        << (clicks.empty() ? -1 : clicks.front()));
+        CHECK(clicks.empty());
+    }
+}
