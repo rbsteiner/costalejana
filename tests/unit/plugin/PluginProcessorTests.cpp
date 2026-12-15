@@ -144,6 +144,11 @@ namespace
 // Slice 1 loop length (PROCESS.md, slice 1 plan decisions).
 constexpr double loopSeconds = 0.097;
 
+// Impulse height: low enough that every echo stays below the wet limiter's
+// knee (-6 dBFS), where the limiter passes the signal untouched. These tests
+// measure the loop, not the limiter.
+constexpr float impulse = 0.25f;
+
 // Renders a stereo impulse with Mix at 1 (wet only): its first echo lands one
 // loop after the impulse, its second one loop later at loop gain g.
 [[nodiscard]] juce::AudioBuffer<float> wetImpulseResponse(double rate, float left, float right,
@@ -176,7 +181,7 @@ TEST_CASE("Wet path: the first echo comes one 97 ms loop after the input at ever
     const auto rate = GENERATE(44100.0, 48000.0, 96000.0);
     INFO("sample rate " << rate);
 
-    const auto output = wetImpulseResponse(rate, 1.0f, 1.0f, 0.5f);
+    const auto output = wetImpulseResponse(rate, impulse, impulse, 0.5f);
     const auto echoAt = loopSamples(rate);
 
     for (int channel = 0; channel < 2; ++channel)
@@ -186,7 +191,7 @@ TEST_CASE("Wet path: the first echo comes one 97 ms loop after the input at ever
         {
             REQUIRE(std::abs(output.getSample(channel, sample)) <= 0.0f);
         }
-        CHECK(std::abs(output.getSample(channel, echoAt) - 1.0f) <= dryTolerance);
+        CHECK(std::abs(output.getSample(channel, echoAt) - impulse) <= dryTolerance);
     }
 }
 
@@ -195,12 +200,12 @@ TEST_CASE("Wet path: each trip around the loop applies the gain Space asks for",
     const auto spaceValue = GENERATE(0.0f, 0.5f, 1.0f);
     INFO("space " << spaceValue);
 
-    const auto output = wetImpulseResponse(sampleRate, 1.0f, 1.0f, spaceValue);
+    const auto output = wetImpulseResponse(sampleRate, impulse, impulse, spaceValue);
     const auto expectedGain = costalejana::dsp::loopGainForDecay(
         static_cast<float>(loopSeconds),
         costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, spaceValue));
 
-    CHECK(std::abs(output.getSample(0, 2 * loopSamples(sampleRate)) - expectedGain) <=
+    CHECK(std::abs(output.getSample(0, 2 * loopSamples(sampleRate)) - (impulse * expectedGain)) <=
           dryTolerance);
 }
 
@@ -208,11 +213,11 @@ TEST_CASE("Wet path: stereo input is summed to mono and the wet reaches both cha
 {
     // Only the left channel has input: (L + R) * 0.5 halves it, and both
     // outputs carry that same mono wet signal.
-    const auto output = wetImpulseResponse(sampleRate, 1.0f, 0.0f, 0.5f);
+    const auto output = wetImpulseResponse(sampleRate, impulse, 0.0f, 0.5f);
     const auto echoAt = loopSamples(sampleRate);
 
-    CHECK(std::abs(output.getSample(0, echoAt) - 0.5f) <= dryTolerance);
-    CHECK(std::abs(output.getSample(1, echoAt) - 0.5f) <= dryTolerance);
+    CHECK(std::abs(output.getSample(0, echoAt) - (impulse * 0.5f)) <= dryTolerance);
+    CHECK(std::abs(output.getSample(1, echoAt) - (impulse * 0.5f)) <= dryTolerance);
 }
 
 TEST_CASE("Wet path: the reported tail is the RT60 Space asks for", "[plugin]")

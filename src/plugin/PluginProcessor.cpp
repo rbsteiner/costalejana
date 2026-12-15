@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 
 #include "../dsp/LoopGain.h"
+#include "../dsp/SoftLimiter.h"
 #include "MacroCurves.h"
 #include "Parameters.h"
 #include "State.h"
@@ -114,7 +115,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         // Sum to mono (SPEC 1.3). Mono input sits in both channels by now,
         // and (x + x) * 0.5 gives back x exactly.
         const auto input = (left[sample] + right[sample]) * 0.5f;
-        const auto wet = loop.process(input, loopGain.getNextValue());
+        const auto wet = dsp::softLimiter::process(loop.process(input, loopGain.getNextValue()));
 
         // Equal-power crossfade (SPEC 1.3): Mix 0 is dry only, Mix 1 is wet only.
         // The dry gain is cos(mix * pi/2) written as sin((1 - mix) * pi/2): in

@@ -7,6 +7,7 @@ add_executable(CostalejanaTests
     unit/dsp/FeedbackDelayTests.cpp
     unit/dsp/LoopGainTests.cpp
     unit/dsp/SCurveSmootherTests.cpp
+    unit/dsp/SoftLimiterTests.cpp
     unit/plugin/MacroCurvesTests.cpp
     unit/plugin/ParametersTests.cpp
     unit/plugin/PluginProcessorTests.cpp

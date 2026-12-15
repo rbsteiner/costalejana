@@ -252,3 +252,30 @@ TEST_CASE("B6: jumping a float parameter 0 to 1 and back between two blocks make
         CHECK(clicks.empty());
     }
 }
+
+TEST_CASE("S2: with Mix at 100 % the output peak never exceeds -0.1 dBFS", "[render]")
+{
+    const auto space = GENERATE(0.0f, 0.5f, 1.0f);
+    const auto useNoise = GENERATE(true, false);
+    INFO("space " << space << "; " << (useNoise ? "full-scale white noise" : "220 Hz sine")
+                  << "; 3 s; blocks of 512");
+
+    const auto input = useNoise ? costalejana::render::whiteNoise(sampleRate, 3.0, noiseSeed)
+                                : costalejana::render::sine(sampleRate, 3.0, 220.0);
+    const auto output = renderThroughProcessor(
+        input, {
+                   .sampleRate = sampleRate,
+                   .blockSizes = BlockSizes::fixed(512),
+                   .parameters = {{.id = "mix", .value = 1.0f}, {.id = "space", .value = space}},
+                   .changes = {},
+               });
+
+    // -0.1 dBFS, written out here so the test does not borrow the value it
+    // checks from the code under test.
+    const auto ceiling = juce::Decibels::decibelsToGain(-0.1f);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        INFO("channel " << channel);
+        CHECK(output.getMagnitude(channel, 0, output.getNumSamples()) <= ceiling);
+    }
+}
