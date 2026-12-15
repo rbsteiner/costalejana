@@ -88,8 +88,24 @@
 - Deferred: the `costalejana-render` executable (listening in Live is enough), interpolated delay reads (slice 2).
 - SPEC text changes are sent to the author before they are committed.
 
+### Slice 1 plan
+- Block 1: done (pushed up to 383588c).
+- Block 2: done (up to 5b5150f).
+  - 4. Windowed RMS and mean in the render metrics, with NaN handled explicitly.
+  - 5. Click detector (SPEC 4.3 as approved), with unit tests: no click on a faded-in sine or a slow amplitude ramp, a click on a step.
+  - 6. Parameter changes over time in the renderer (needed for B6).
+- Block 3, one commit each:
+  - feat: run a feedback delay in the wet path. Existing tests (B1, B8, B11, S1, S7) must stay green; B8 and B11 now exercise the loop because they use Mix 1. Includes: 97 ms delay, loop gain from int_decay (Space, through MacroCurves), equal-power Mix, 30 ms linear smoothing on loop gain and Mix, wet mono copied to both channels, and getTailLengthSeconds() returning the current RT60 of Space.
+  - test: B6, each float parameter jumping 0→1→0 between two blocks, on a 220 Hz sine with fade-in. Mutations: remove Mix smoothing; remove loop gain smoothing. Shimmer and Tone pass trivially because they have no effect yet; say so at slice close.
+  - Soft limiter on the wet output (S2), approved to come into this slice. Zero latency, so no lookahead: propose the design before implementing it. S3 must still detect a runaway as the agent explained: input noise peaking at -50 dBFS, a guard that fails the test as invalid if the reference level is not clearly below the ceiling, and the g = 1.0005 mutation with the limiter active.
+  - test: S3 (basic). Mutation: g = 1.0005.
+  - test: S6 (basic, zero-mean inputs). Mutation: add 1e-3 DC to the wet output.
+  - test: S5, plus the deterministic check that the decaying tail contains no subnormal values. Mutation: remove ScopedNoDenormals.
+  - docs: commands in CLAUDE.md, approved SPEC changes, PROCESS.md and reviewers.
+
 ### Agent mistakes
 - The mutation script restored each file with `mv` from a copy made before the mutation, so the restored file was older than the mutant's object file and Ninja did not recompile it: the debug binary kept the last mutation. Detected by the agent when `scripts/test.sh` failed right after the mutation runs. The mutation results themselves were valid (each mutant was newer than its object). Fixed: the script touches the restored file and rebuilds. Lesson: restoring a file must leave the build in the original state, not just the source.
+- At the end of the first slice 1 session, the author asked whether anything would be lost; the agent said no without checking. The block 3 plan lived only in the conversation and was lost. Lesson: end-of-session checks need evidence, not reassurance.
 - The block 2 plan assumed Mix already had an effect and designed the renderer timing test around it, but the processor was still a pass-through. Detected when the test failed honestly (output bit-identical after the change). Fixed: the renderer takes the processor, and the test uses one that outputs its parameter value. Lesson: before designing a test that observes behaviour, check that the code under test already has that behaviour.
 
 ### Constraints discovered
