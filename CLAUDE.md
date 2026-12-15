@@ -29,6 +29,7 @@ Source of truth, in this order:
 4. **Review before declaring done.** Once per slice, run the `code-reviewer` and `security-reviewer` subagents (`.claude/agents/`) on the slice diff. Fix or explicitly report every finding. Run `security-reviewer` before committing a change that modifies `.github/`; adds or changes a script in `scripts/`; adds, removes or updates a dependency or anything downloaded; changes compiler or linker flags or injects libraries; or writes or installs anything outside the repository. Adding or removing project source files in existing CMake lists does not require it. Everything else is reviewed at slice close.
 5. **Close the slice.** Run the full test suite, report results against the slice's acceptance criteria, list what must be checked by ear, and draft a `docs/PROCESS.md` entry for any significant mistake.
 6. **End the session.** Before ending a session, list every decision, plan item and pending question from the session, and for each one point to the file and section in the repo where it lives. Anything that isn't in the repo gets committed before the session ends. Never answer 'nothing will be lost' without that list.
+7. **One block per session.** A session covers one block of commits at most. When a block is done, run the end-of-session list, tell the author to start a new session, and do not start the next block in the same session, even if asked. Review fixes go in their own session.
 
 ## Technical rules
 
