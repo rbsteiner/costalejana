@@ -1,12 +1,17 @@
 #pragma once
 
+#include "../dsp/FeedbackDelay.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
+
+#include <atomic>
 
 namespace costalejana
 {
 
-// Walking skeleton (SPEC 4.9, slice 0): the output is always the dry input,
-// whatever the parameters say.
+// Slice 1 (SPEC 4.9): the wet path is a single feedback delay whose decay
+// follows Space, mixed with the dry input by Mix. Shimmer, Tone, Interval and
+// Freeze have no effect yet.
 class PluginProcessor final : public juce::AudioProcessor
 {
 public:
@@ -50,8 +55,16 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
 private:
-    // Declared but without effect on the audio yet (SPEC 4.9, slice 0).
+    using LinearSmoother = juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>;
+
     juce::AudioProcessorValueTreeState parameterState;
+    // Owned by parameterState; read on the audio thread without locking.
+    std::atomic<float>* space = nullptr;
+    std::atomic<float>* mix = nullptr;
+
+    dsp::FeedbackDelay loop;
+    LinearSmoother loopGain;
+    LinearSmoother mixLevel;
 
     JUCE_LEAK_DETECTOR(PluginProcessor)
 };

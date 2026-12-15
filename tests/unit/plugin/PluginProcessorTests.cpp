@@ -1,3 +1,5 @@
+#include "dsp/LoopGain.h"
+#include "plugin/MacroCurves.h"
 #include "plugin/PluginProcessor.h"
 #include "render/Renderer.h"
 
@@ -56,8 +58,9 @@ void prepare(costalejana::PluginProcessor& processor, const juce::AudioChannelSe
     processor.prepareToPlay(sampleRate, blockSize);
 }
 
-// B1 is defined with Mix at 0 (SPEC 3.2). In slice 0 Mix has no effect yet,
-// but setting it keeps the test valid once it does.
+// B1 is defined with Mix at 0 (SPEC 3.2). Set before prepare, as a host
+// restoring a session does: set later, Mix would ramp down from its default
+// over the smoothing time and let wet signal into the first block.
 void setMixToZero(juce::AudioProcessor& processor)
 {
     auto* mix = findParameter(processor, "mix");
@@ -78,13 +81,13 @@ TEST_CASE("P2: reported latency is zero", "[plugin]")
 TEST_CASE("B1: stereo input passes through untouched", "[plugin]")
 {
     costalejana::PluginProcessor processor;
+    setMixToZero(processor);
     prepare(processor, juce::AudioChannelSet::stereo());
 
     juce::AudioBuffer<float> buffer(2, blockSize);
     fillWithNoise(buffer);
     const juce::AudioBuffer<float> input(buffer);
     juce::MidiBuffer midi;
-    setMixToZero(processor);
 
     processor.processBlock(buffer, midi);
 
@@ -95,6 +98,7 @@ TEST_CASE("B1: stereo input passes through untouched", "[plugin]")
 TEST_CASE("B1: mono input reaches both output channels untouched", "[plugin]")
 {
     costalejana::PluginProcessor processor;
+    setMixToZero(processor);
     prepare(processor, juce::AudioChannelSet::mono());
 
     // The host fills only channel 0; channel 1 holds unrelated data, which the
@@ -103,7 +107,6 @@ TEST_CASE("B1: mono input reaches both output channels untouched", "[plugin]")
     fillWithNoise(buffer);
     const juce::AudioBuffer<float> input(buffer);
     juce::MidiBuffer midi;
-    setMixToZero(processor);
 
     processor.processBlock(buffer, midi);
 
@@ -133,4 +136,96 @@ TEST_CASE("B9: only mono or stereo in to stereo out is accepted", "[plugin]")
     layout.outputBuses.add(output);
 
     CHECK(processor.checkBusesLayoutSupported(layout) == accepted);
+}
+
+namespace
+{
+
+// Slice 1 loop length (PROCESS.md, slice 1 plan decisions).
+constexpr double loopSeconds = 0.097;
+
+// Renders a stereo impulse with Mix at 1 (wet only): its first echo lands one
+// loop after the impulse, its second one loop later at loop gain g.
+[[nodiscard]] juce::AudioBuffer<float> wetImpulseResponse(double rate, float left, float right,
+                                                          float spaceValue)
+{
+    const auto length = static_cast<int>(std::lround(3.0 * loopSeconds * rate));
+    juce::AudioBuffer<float> input(2, length);
+    input.clear();
+    input.setSample(0, 0, left);
+    input.setSample(1, 0, right);
+    return costalejana::render::renderThroughProcessor(
+        input,
+        {
+            .sampleRate = rate,
+            .blockSizes = costalejana::render::BlockSizes::fixed(blockSize),
+            .parameters = {{.id = "mix", .value = 1.0f}, {.id = "space", .value = spaceValue}},
+            .changes = {},
+        });
+}
+
+[[nodiscard]] int loopSamples(double rate)
+{
+    return static_cast<int>(std::lround(loopSeconds * rate));
+}
+
+} // namespace
+
+TEST_CASE("Wet path: the first echo comes one 97 ms loop after the input at every rate", "[plugin]")
+{
+    const auto rate = GENERATE(44100.0, 48000.0, 96000.0);
+    INFO("sample rate " << rate);
+
+    const auto output = wetImpulseResponse(rate, 1.0f, 1.0f, 0.5f);
+    const auto echoAt = loopSamples(rate);
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        INFO("channel " << channel);
+        for (int sample = 0; sample < echoAt; ++sample)
+        {
+            REQUIRE(std::abs(output.getSample(channel, sample)) <= 0.0f);
+        }
+        CHECK(std::abs(output.getSample(channel, echoAt) - 1.0f) <= dryTolerance);
+    }
+}
+
+TEST_CASE("Wet path: each trip around the loop applies the gain Space asks for", "[plugin]")
+{
+    const auto spaceValue = GENERATE(0.0f, 0.5f, 1.0f);
+    INFO("space " << spaceValue);
+
+    const auto output = wetImpulseResponse(sampleRate, 1.0f, 1.0f, spaceValue);
+    const auto expectedGain = costalejana::dsp::loopGainForDecay(
+        static_cast<float>(loopSeconds),
+        costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, spaceValue));
+
+    CHECK(std::abs(output.getSample(0, 2 * loopSamples(sampleRate)) - expectedGain) <=
+          dryTolerance);
+}
+
+TEST_CASE("Wet path: stereo input is summed to mono and the wet reaches both channels", "[plugin]")
+{
+    // Only the left channel has input: (L + R) * 0.5 halves it, and both
+    // outputs carry that same mono wet signal.
+    const auto output = wetImpulseResponse(sampleRate, 1.0f, 0.0f, 0.5f);
+    const auto echoAt = loopSamples(sampleRate);
+
+    CHECK(std::abs(output.getSample(0, echoAt) - 0.5f) <= dryTolerance);
+    CHECK(std::abs(output.getSample(1, echoAt) - 0.5f) <= dryTolerance);
+}
+
+TEST_CASE("Wet path: the reported tail is the RT60 Space asks for", "[plugin]")
+{
+    const auto spaceValue = GENERATE(0.0f, 0.3f, 1.0f);
+    INFO("space " << spaceValue);
+
+    costalejana::PluginProcessor processor;
+    auto* space = findParameter(processor, "space");
+    REQUIRE(space != nullptr);
+    space->setValueNotifyingHost(spaceValue);
+
+    const auto expected = static_cast<double>(
+        costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, spaceValue));
+    CHECK(std::abs(processor.getTailLengthSeconds() - expected) <= 1e-6);
 }

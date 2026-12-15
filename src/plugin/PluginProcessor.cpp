@@ -1,21 +1,74 @@
 #include "PluginProcessor.h"
 
+#include "../dsp/LoopGain.h"
+#include "MacroCurves.h"
 #include "Parameters.h"
 #include "State.h"
 
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <span>
+
 namespace costalejana
 {
+
+namespace
+{
+
+// One trip around the loop. 100 ms would put 220 Hz, the B6 and S6 test tone,
+// on a resonance peak of the comb (PROCESS.md, slice 1 plan decisions).
+constexpr float loopSeconds = 0.097f;
+
+// Ramp time of the loop gain and Mix (SPEC 1.5; indicative, tuned by ear).
+constexpr double smoothingSeconds = 0.030;
+
+// The delay buffer is sized for the highest supported rate (SPEC 1.5), or the
+// current one if a host goes beyond it.
+constexpr double maximumSupportedSampleRate = 96000.0;
+
+constexpr float halfPi = std::numbers::pi_v<float> * 0.5f;
+
+[[nodiscard]] float decaySecondsFor(float spaceValue) noexcept
+{
+    return macro::evaluate(macro::spaceToDecaySeconds, spaceValue);
+}
+
+[[nodiscard]] float loopGainFor(float spaceValue) noexcept
+{
+    return dsp::loopGainForDecay(loopSeconds, decaySecondsFor(spaceValue));
+}
+
+[[nodiscard]] std::size_t samplesFor(float seconds, double sampleRate)
+{
+    return static_cast<std::size_t>(std::lround(static_cast<double>(seconds) * sampleRate));
+}
+
+} // namespace
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameterState(*this, nullptr, "Costalejana", parameters::createLayout())
+      parameterState(*this, nullptr, "Costalejana", parameters::createLayout()),
+      space(parameterState.getRawParameterValue(parameters::id::space)),
+      mix(parameterState.getRawParameterValue(parameters::id::mix))
 {
+    jassert(space != nullptr);
+    jassert(mix != nullptr);
 }
 
-void PluginProcessor::prepareToPlay(double /*sampleRate*/, int /*maximumExpectedSamplesPerBlock*/)
+void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
+    loop.prepare(samplesFor(loopSeconds, std::max(sampleRate, maximumSupportedSampleRate)));
+    loop.setDelay(samplesFor(loopSeconds, sampleRate));
+
+    // Parameters set before playback (a restored session) apply at once,
+    // without a ramp from the defaults.
+    loopGain.reset(sampleRate, smoothingSeconds);
+    loopGain.setCurrentAndTargetValue(loopGainFor(space->load()));
+    mixLevel.reset(sampleRate, smoothingSeconds);
+    mixLevel.setCurrentAndTargetValue(mix->load());
 }
 
 void PluginProcessor::releaseResources() {}
@@ -43,6 +96,34 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     if (getMainBusNumInputChannels() == 1 && buffer.getNumChannels() > 1)
     {
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
+    }
+    jassert(buffer.getNumChannels() == 2);
+
+    // Parameters change between blocks; the smoothers spread each change over
+    // smoothingSeconds, sample by sample.
+    loopGain.setTargetValue(loopGainFor(space->load()));
+    mixLevel.setTargetValue(mix->load());
+
+    const auto numSamples = static_cast<std::size_t>(buffer.getNumSamples());
+    const std::span left(buffer.getWritePointer(0), numSamples);
+    const std::span right(buffer.getWritePointer(1), numSamples);
+    for (std::size_t sample = 0; sample < numSamples; ++sample)
+    {
+        // Sum to mono (SPEC 1.3). Mono input sits in both channels by now,
+        // and (x + x) * 0.5 gives back x exactly.
+        const auto input = (left[sample] + right[sample]) * 0.5f;
+        const auto wet = loop.process(input, loopGain.getNextValue());
+
+        // Equal-power crossfade (SPEC 1.3): Mix 0 is dry only, Mix 1 is wet only.
+        // The dry gain is cos(mix * pi/2) written as sin((1 - mix) * pi/2): in
+        // float, cos(pi/2) is -4.4e-8, not 0, and would leak dry at Mix 1.
+        const auto mixNow = mixLevel.getNextValue();
+        const auto dryGain = std::sin((1.0f - mixNow) * halfPi);
+        const auto wetGain = std::sin(mixNow * halfPi);
+        // The wet signal is mono, copied to both channels (decorrelation is
+        // slice 2).
+        left[sample] = (left[sample] * dryGain) + (wet * wetGain);
+        right[sample] = (right[sample] * dryGain) + (wet * wetGain);
     }
 }
 
@@ -73,9 +154,10 @@ bool PluginProcessor::producesMidi() const
     return false;
 }
 
+// The current RT60 of Space: after it the tail is 60 dB down.
 double PluginProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    return decaySecondsFor(space->load());
 }
 
 // No program support: the host sees a single, unnamed program.
