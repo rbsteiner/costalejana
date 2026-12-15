@@ -102,6 +102,11 @@
   - test: S6 (basic, zero-mean inputs). Mutation: add 1e-3 DC to the wet output.
   - test: S5, plus the deterministic check that the decaying tail contains no subnormal values. Mutation: remove ScopedNoDenormals.
   - docs: commands in CLAUDE.md, approved SPEC changes, PROCESS.md and reviewers.
+- Block 3 decisions (author, 2026-12-15):
+  - S6 input: the 220 Hz sine with a 50 ms raised-cosine fade-in (the B6 input), not a sine that starts abruptly. A simulated healthy comb fed the abrupt sine averages 1.7e-4 (Space 0) to 4.5e-3 (Space 1) over 10 s: its first half cycle carries DC, and the comb multiplies DC by 1/(1-g), about 90 at Space 1. With the fade-in it averages about 4e-5 at every Space anchor. The rest is the partial cycle cut off at the end of the render.
+  - Wet limiter: memoryless soft clipper, zero latency. Identity below a knee at -6 dBFS (*indicative*); above it `sign(x) * (k + (c - k) * tanh((|x| - k) / (c - k)))` with ceiling c = -0.1 dBFS, continuous in value and slope at the knee, odd-symmetric (no DC), plus a final `min` against c for float rounding. Applied to the wet signal outside the loop, so a runaway still grows inside the loop. S3 guard: the test is invalid if its reference level is not at least 20 dB below the knee, or is below -100 dBFS (a silent loop would pass trivially).
+  - The feedback loop lives in `src/dsp/FeedbackDelay`, with unit tests, and the processor gets tests of its own (echo position at 44.1, 48 and 96 kHz, tail length, Mix 0 leaves the dry signal untouched).
+  - B6 runs with Mix = 1 when the jumping parameter is not Mix: the strictest case, since the dry signal cannot mask a click.
 
 ### Agent mistakes
 - The mutation script restored each file with `mv` from a copy made before the mutation, so the restored file was older than the mutant's object file and Ninja did not recompile it: the debug binary kept the last mutation. Detected by the agent when `scripts/test.sh` failed right after the mutation runs. The mutation results themselves were valid (each mutant was newer than its object). Fixed: the script touches the restored file and rebuilds. Lesson: restoring a file must leave the build in the original state, not just the source.
@@ -122,4 +127,5 @@
   - 4.3, click detector bullet, replaced by: `- Click detector: the third difference of the signal (a cheap high-pass) is measured as RMS in 1 ms windows; a window more than 12 dB (*indicative*) above the median of the surrounding 50 ms is a click.`
   - 4.9, slice 1 row: `| 1. Delay line + feedback | Basic loop with smoothing, soft limiter on the wet output | B6, S2, S3 (basic), S5, S6 (basic: zero-mean inputs only, until the DC blocker) |`
   - 4.9, slice 4 row: `| 4. Shimmer loop + loop chain | Shifter in the loop, HPF, Tone, saturation, DC blocker | S3 (full), S6 (full), B7 |`
+- Listening check (author): the wet limiter knee (-6 dBFS, indicative), in Live with loud material at high Space. A full-scale sine at Space 1 already peaks around 1.03 in the wet path, so the limiter will saturate audibly until auto gain (slice 7).
 - `.claude/agents/security-reviewer.md`: the author updates the description to the new review rule (the sandbox blocks the agent from writing there). Done 2026-12-14 by the author.
