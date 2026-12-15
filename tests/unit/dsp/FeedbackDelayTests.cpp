@@ -6,6 +6,8 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
+#include <tuple>
 #include <vector>
 
 // Feedback delay: the comb at the heart of the slice 1 wet path.
@@ -75,4 +77,34 @@ TEST_CASE("Feedback delay: reset clears the loop", "[unit][dsp]")
     CHECK_THAT(output[5], WithinRel(1.0f, 1e-6f));
     CHECK_THAT(output[10], WithinRel(0.9f, 1e-6f));
     CHECK_THAT(output[3], WithinRel(0.0f, 0.0f));
+}
+
+TEST_CASE("Feedback delay: NaN or Inf input enters the loop as silence", "[unit][dsp]")
+{
+    const auto bad =
+        GENERATE(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity());
+    INFO("bad input " << bad);
+
+    FeedbackDelay delay;
+    delay.prepare(8);
+    delay.setDelay(5);
+    std::ignore = delay.process(bad, 0.9f);
+    std::vector<float> output;
+    output.reserve(30);
+    for (int sample = 0; sample < 30; ++sample)
+    {
+        output.push_back(delay.process(sample == 0 ? 1.0f : 0.0f, 0.9f));
+    }
+
+    // The loop still works: an impulse fed after the bad sample comes back
+    // where and as loud as it should, and nothing else is in the loop.
+    for (std::size_t sample = 0; sample < output.size(); ++sample)
+    {
+        INFO("sample " << sample);
+        CHECK(std::isfinite(output[sample]));
+    }
+    // The bad sample took one call, so the impulse entered one sample later
+    // than the start of `output`: its echoes land at 5 and 10.
+    CHECK_THAT(output[5], WithinRel(1.0f, 1e-6f));
+    CHECK_THAT(output[10], WithinRel(0.9f, 1e-6f));
 }

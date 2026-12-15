@@ -1,6 +1,7 @@
 #include "FeedbackDelay.h"
 
 #include <cassert>
+#include <cmath>
 
 namespace costalejana::dsp
 {
@@ -24,8 +25,11 @@ void FeedbackDelay::reset() noexcept
 
 float FeedbackDelay::process(float input, float loopGain) noexcept
 {
+    // A NaN or Inf written into the loop would recirculate for ever; it
+    // enters as silence instead.
+    const auto safeInput = std::isfinite(input) ? input : 0.0f;
     const auto delayed = line.read(delay);
-    line.write(input + (loopGain * delayed));
+    line.write(safeInput + (loopGain * delayed));
     return delayed;
 }
 

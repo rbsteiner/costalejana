@@ -498,3 +498,27 @@ TEST_CASE("Automated Mix gives the same level at 32 and 512-sample blocks", "[re
         }
     }
 }
+
+TEST_CASE("One NaN in the input does not poison the wet signal", "[render]")
+{
+    // The dry path is never processed (product principle 5), so the bad
+    // sample itself still reaches the output: even at Mix 1 its dry gain of
+    // 0 times NaN is NaN. What must not happen is the loop keeping it: every
+    // sample after it must be finite.
+    constexpr int badSample = 1000;
+    auto input = costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 1.0, 220.0),
+                                              sampleRate, 0.05);
+    input.setSample(0, badSample, std::numeric_limits<float>::quiet_NaN());
+
+    auto output = renderThroughProcessor(
+        input, {
+                   .sampleRate = sampleRate,
+                   .blockSizes = BlockSizes::fixed(512),
+                   .parameters = {{.id = "mix", .value = 1.0f}, {.id = "space", .value = 1.0f}},
+                   .changes = {},
+               });
+
+    const juce::AudioBuffer<float> afterBadSample(
+        output.getArrayOfWritePointers(), 2, badSample + 1, output.getNumSamples() - badSample - 1);
+    CHECK_FALSE(costalejana::render::containsNonFinite(afterBadSample));
+}
