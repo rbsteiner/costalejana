@@ -440,6 +440,10 @@ TEST_CASE("S5: a tail decaying into silence holds no subnormal values", "[render
 
 TEST_CASE("S5: processing silence costs at most 1.5 x processing a normal signal", "[render]")
 {
+    // This is the SPEC criterion, but on its own it guards little: Apple
+    // Silicon handles subnormals at full speed, so it passes even without
+    // flush-to-zero (verified by mutation). The deterministic "no subnormal
+    // values" test above is what catches a missing ScopedNoDenormals.
     const auto silenceSeconds =
         fastestRenderSeconds(costalejana::render::impulse(sampleRate, tailSeconds));
     const auto noiseSeconds =
