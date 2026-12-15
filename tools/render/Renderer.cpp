@@ -3,7 +3,9 @@
 #include "plugin/PluginProcessor.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
+#include <tuple>
 
 namespace costalejana::render
 {
@@ -24,16 +26,36 @@ namespace
     }
 }
 
-void applyParameters(juce::AudioProcessor& processor, const std::vector<ParameterValue>& values)
+[[nodiscard]] juce::RangedAudioParameter& existingParameter(juce::AudioProcessor& processor,
+                                                            const juce::String& id)
 {
-    for (const auto& [id, value] : values)
+    auto* parameter = findParameter(processor, id);
+    if (parameter == nullptr)
     {
-        auto* parameter = findParameter(processor, id);
-        if (parameter == nullptr)
-        {
-            throw std::invalid_argument(("unknown parameter ID: " + id).toStdString());
-        }
-        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+        throw std::invalid_argument(("unknown parameter ID: " + id).toStdString());
+    }
+    return *parameter;
+}
+
+void applyParameter(juce::AudioProcessor& processor, const juce::String& id, float value)
+{
+    auto& parameter = existingParameter(processor, id);
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+}
+
+// Rejects a bad change before the render starts, not halfway through it, and
+// even when it falls after the end of the input and would never be applied.
+void validateChanges(juce::AudioProcessor& processor, const std::vector<ParameterChange>& changes)
+{
+    for (const auto& change : changes)
+    {
+        std::ignore = existingParameter(processor, change.id);
+    }
+    const auto byTime = [](const ParameterChange& a, const ParameterChange& b)
+    { return a.atSeconds < b.atSeconds; };
+    if (!std::ranges::is_sorted(changes, byTime))
+    {
+        throw std::invalid_argument("parameter changes must be in ascending time order");
     }
 }
 
@@ -53,6 +75,13 @@ juce::AudioBuffer<float> renderThroughProcessor(const juce::AudioBuffer<float>& 
                                                 const RenderSettings& settings)
 {
     PluginProcessor processor;
+    return renderThroughProcessor(processor, input, settings);
+}
+
+juce::AudioBuffer<float> renderThroughProcessor(juce::AudioProcessor& processor,
+                                                const juce::AudioBuffer<float>& input,
+                                                const RenderSettings& settings)
+{
 
     juce::AudioProcessor::BusesLayout layout;
     layout.inputBuses.add(inputLayoutFor(input.getNumChannels()));
@@ -62,7 +91,11 @@ juce::AudioBuffer<float> renderThroughProcessor(const juce::AudioBuffer<float>& 
         throw std::invalid_argument("processor rejected the bus layout");
     }
 
-    applyParameters(processor, settings.parameters);
+    for (const auto& [id, value] : settings.parameters)
+    {
+        applyParameter(processor, id, value);
+    }
+    validateChanges(processor, settings.changes);
 
     const auto maximumBlockSize = settings.blockSizes.maximum;
     processor.setRateAndBufferSizeDetails(settings.sampleRate, maximumBlockSize);
@@ -85,9 +118,17 @@ juce::AudioBuffer<float> renderThroughProcessor(const juce::AudioBuffer<float>& 
         random.emplace(*settings.blockSizes.randomSeed);
     }
 
+    auto nextChange = settings.changes.begin();
     juce::MidiBuffer midi;
     for (int start = 0; start < numSamples;)
     {
+        for (; nextChange != settings.changes.end() &&
+               std::lround(nextChange->atSeconds * settings.sampleRate) <= start;
+             ++nextChange)
+        {
+            applyParameter(processor, nextChange->id, nextChange->value);
+        }
+
         const auto nextSize =
             random.has_value() ? random->nextInt({1, maximumBlockSize + 1}) : maximumBlockSize;
         const auto blockSize = std::min(nextSize, numSamples - start);

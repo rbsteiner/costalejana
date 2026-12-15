@@ -68,6 +68,7 @@ TEST_CASE("B8: two renders with the same input and settings are bit-identical", 
         .sampleRate = sampleRate,
         .blockSizes = BlockSizes::random(1024, 99),
         .parameters = nonDefaultParameters(),
+        .changes = {},
     };
     INFO("input: white noise, seed " << noiseSeed << "; block sizes: random up to 1024, seed 99; "
                                      << describe(settings.parameters));
@@ -83,9 +84,12 @@ TEST_CASE("B11: the output does not depend on the block size", "[render]")
     const auto input =
         toStereo(costalejana::render::whiteNoise(sampleRate, renderSeconds, noiseSeed));
     const auto parameters = nonDefaultParameters();
-    const auto reference = renderThroughProcessor(
-        input,
-        {.sampleRate = sampleRate, .blockSizes = BlockSizes::fixed(1), .parameters = parameters});
+    const auto reference = renderThroughProcessor(input, {
+                                                             .sampleRate = sampleRate,
+                                                             .blockSizes = BlockSizes::fixed(1),
+                                                             .parameters = parameters,
+                                                             .changes = {},
+                                                         });
 
     constexpr juce::int64 blockSeed = 7;
     const auto [description, blockSizes] =
@@ -97,8 +101,12 @@ TEST_CASE("B11: the output does not depend on the block size", "[render]")
     INFO("block sizes: " << description << " (reference: fixed 1); input: white noise, seed "
                          << noiseSeed << "; " << describe(parameters));
 
-    const auto output = renderThroughProcessor(
-        input, {.sampleRate = sampleRate, .blockSizes = blockSizes, .parameters = parameters});
+    const auto output = renderThroughProcessor(input, {
+                                                          .sampleRate = sampleRate,
+                                                          .blockSizes = blockSizes,
+                                                          .parameters = parameters,
+                                                          .changes = {},
+                                                      });
 
     CHECK(costalejana::render::maxAbsoluteDifference(output, reference) < blockSizeTolerance);
 }
@@ -131,6 +139,7 @@ TEST_CASE("B1: a render with variable block sizes passes the input through", "[r
                                           .sampleRate = sampleRate,
                                           .blockSizes = BlockSizes::random(1024, blockSeed),
                                           .parameters = {{.id = "mix", .value = 0.0f}},
+                                          .changes = {},
                                       });
 
     CHECK(costalejana::render::maxAbsoluteDifference(output, expected) <= dryTolerance);
@@ -197,6 +206,7 @@ TEST_CASE("S1: no NaN or Inf over a seeded sweep of the parameter space", "[rend
                                                              .sampleRate = sampleRate,
                                                              .blockSizes = BlockSizes::fixed(512),
                                                              .parameters = parameters,
+                                                             .changes = {},
                                                          });
             CHECK_FALSE(costalejana::render::containsNonFinite(output));
         }
