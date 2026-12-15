@@ -162,10 +162,12 @@ bool PluginProcessor::producesMidi() const
     return false;
 }
 
-// The current RT60 of Space: after it the tail is 60 dB down.
+// Twice the current RT60 of Space: S4 expects the tail below -100 dBFS by
+// then, while at one RT60 (-60 dB) it can still be heard, and a host
+// bouncing the track would cut it.
 double PluginProcessor::getTailLengthSeconds() const
 {
-    return decaySecondsFor(space->load());
+    return 2.0 * static_cast<double>(decaySecondsFor(space->load()));
 }
 
 // No program support: the host sees a single, unnamed program.

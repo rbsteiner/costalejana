@@ -220,7 +220,7 @@ TEST_CASE("Wet path: stereo input is summed to mono and the wet reaches both cha
     CHECK(std::abs(output.getSample(1, echoAt) - (impulse * 0.5f)) <= dryTolerance);
 }
 
-TEST_CASE("Wet path: the reported tail is the RT60 Space asks for", "[plugin]")
+TEST_CASE("Wet path: the reported tail is twice the RT60 Space asks for", "[plugin]")
 {
     const auto spaceValue = GENERATE(0.0f, 0.3f, 1.0f);
     INFO("space " << spaceValue);
@@ -230,7 +230,7 @@ TEST_CASE("Wet path: the reported tail is the RT60 Space asks for", "[plugin]")
     REQUIRE(space != nullptr);
     space->setValueNotifyingHost(spaceValue);
 
-    const auto expected = static_cast<double>(
-        costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, spaceValue));
+    const auto expected = 2.0 * static_cast<double>(costalejana::macro::evaluate(
+                                    costalejana::macro::spaceToDecaySeconds, spaceValue));
     CHECK(std::abs(processor.getTailLengthSeconds() - expected) <= 1e-6);
 }
