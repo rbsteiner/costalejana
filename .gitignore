@@ -29,3 +29,6 @@ CMakeUserPresets.json
 
 # Tooling caches (clangd and similar)
 .cache/
+
+# Python bytecode (scripts/mutate.py imported as a module)
+__pycache__/

@@ -93,4 +93,5 @@ Filled in during slice 0:
 - Configure and build: `cmake --preset debug && cmake --build --preset debug`
 - Run all tests: `scripts/test.sh`
 - Run pluginval: `scripts/pluginval.sh [preset]` (default `debug`; build the preset first)
+- Prove tests by mutation: `scripts/mutate.py MUTATIONS_JSON TEST_SPEC [--preset NAME]` (mutated files must be committed first; see the script header)
 - Render a scenario: not available yet. The `costalejana-render` executable is deferred (PROCESS.md, slice 1 plan decisions); render tests use the render library through `scripts/test.sh`.
