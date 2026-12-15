@@ -342,3 +342,33 @@ TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after t
         }
     }
 }
+
+TEST_CASE("S6 (basic): the output mean over 10 s stays below 1e-4", "[render]")
+{
+    // Zero-mean inputs only until the DC blocker (slice 4). The sine is faded
+    // in: an abrupt start carries DC that the loop amplifies (PROCESS.md,
+    // slice 1 plan decisions).
+    const auto space = GENERATE(0.0f, 0.5f, 1.0f);
+    const auto useSine = GENERATE(true, false);
+    INFO("space " << space << "; Mix 1; "
+                  << (useSine ? "220 Hz sine faded in over 50 ms" : "silence") << "; 10 s");
+
+    const auto input =
+        useSine ? costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 10.0, 220.0),
+                                               sampleRate, 0.05)
+                : costalejana::render::silence(sampleRate, 10.0);
+    const auto output = renderThroughProcessor(
+        input, {
+                   .sampleRate = sampleRate,
+                   .blockSizes = BlockSizes::fixed(512),
+                   .parameters = {{.id = "mix", .value = 1.0f}, {.id = "space", .value = space}},
+                   .changes = {},
+               });
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto mean = costalejana::render::mean(output, channel);
+        INFO("channel " << channel << ": mean " << mean);
+        CHECK(std::abs(mean) < 1e-4f);
+    }
+}
