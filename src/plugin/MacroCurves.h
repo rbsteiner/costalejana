@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <span>
 
@@ -26,6 +27,13 @@ inline constexpr std::array spaceToDecaySeconds{
     Breakpoint{.macro = 0.75f, .value = 15.0f}, // huge space, tail over 10 s
     Breakpoint{.macro = 1.00f, .value = 60.0f}, // endless, almost frozen
 };
+
+// The loop gain is derived from this RT60 (dsp::loopGainForDecay): a value of
+// zero or less would give a gain of 1 or more, a loop that never decays. The
+// limiter sits outside the loop and would not stop it.
+static_assert(std::ranges::all_of(spaceToDecaySeconds,
+                                  [](const Breakpoint& point) { return point.value > 0.0f; }),
+              "every RT60 in spaceToDecaySeconds must be positive");
 
 // The curve's value at `macroValue`. The breakpoints must be sorted by macro
 // value, with no two at the same one. Each breakpoint is hit exactly; outside
