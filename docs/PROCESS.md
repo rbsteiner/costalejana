@@ -90,6 +90,7 @@
 
 ### Agent mistakes
 - The mutation script restored each file with `mv` from a copy made before the mutation, so the restored file was older than the mutant's object file and Ninja did not recompile it: the debug binary kept the last mutation. Detected by the agent when `scripts/test.sh` failed right after the mutation runs. The mutation results themselves were valid (each mutant was newer than its object). Fixed: the script touches the restored file and rebuilds. Lesson: restoring a file must leave the build in the original state, not just the source.
+- The block 2 plan assumed Mix already had an effect and designed the renderer timing test around it, but the processor was still a pass-through. Detected when the test failed honestly (output bit-identical after the change). Fixed: the renderer takes the processor, and the test uses one that outputs its parameter value. Lesson: before designing a test that observes behaviour, check that the code under test already has that behaviour.
 
 ### Constraints discovered
 - clang-tidy (LLVM 23) flags every `container[i]` with `cppcoreguidelines-pro-bounds-avoid-unchecked-container-access`. Disabled for the same reason as `pro-bounds-constant-array-index`; libc++ hardening (fast mode) in the debug and rtsan presets traps out-of-range indexing instead. Verified by mutation: a one-past-the-end read trapped (SIGTRAP) in debug and read garbage silently in release.
