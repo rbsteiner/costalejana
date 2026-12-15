@@ -94,6 +94,7 @@
   - 4. Windowed RMS and mean in the render metrics, with NaN handled explicitly.
   - 5. Click detector (SPEC 4.3 as approved), with unit tests: no click on a faded-in sine or a slow amplitude ramp, a click on a step.
   - 6. Parameter changes over time in the renderer (needed for B6).
+- Block 3: done (up to the commit that closes the slice). Every item below was implemented; the slice review added the fixes listed under the block 3 decisions.
 - Block 3, one commit each:
   - feat: run a feedback delay in the wet path. Existing tests (B1, B8, B11, S1, S7) must stay green; B8 and B11 now exercise the loop because they use Mix 1. Includes: 97 ms delay, loop gain from int_decay (Space, through MacroCurves), equal-power Mix, 30 ms linear smoothing on loop gain and Mix, wet mono copied to both channels, and getTailLengthSeconds() returning the current RT60 of Space.
   - test: B6, each float parameter jumping 0→1→0 between two blocks, on a 220 Hz sine with fade-in. Mutations: remove Mix smoothing; remove loop gain smoothing. Shimmer and Tone pass trivially because they have no effect yet; say so at slice close.
@@ -110,9 +111,11 @@
   - Smoothing, second change (author 2026-12-15, after the slice review): the S-curve restarted from zero slope at every new target, so under automation (a new target every block) the value barely moved: about 27 % of the way per 512-sample block, 0.5 % per 64-sample block (about 0.3 s of lag), and almost frozen at 1 sample. It is replaced by a cubic Hermite ramp over 30 ms that starts from the current value and current slope and ends on the target with zero slope; from rest it is the smoothstep 3p^2 - 2p^3. Simulated: B6 steps at +5.1 and +4.4 dB (threshold +12); a 1 s automation ramp tracked within 0.02 at blocks of 1, 32 and 512. Hermite can overshoot on a sharp reversal, so the loop gain is clamped to the curve's range and Mix to [0, 1]. A render test checks that automated Mix gives the same level (within 0.5 dB RMS) at 32 and 512-sample blocks.
   - Loop input: non-finite input samples become 0 before the loop, so one bad sample cannot poison the tail for good (safe by default).
   - `getTailLengthSeconds()` reports 2 x RT60 of Space (S4: the output falls below -100 dBFS within 2 x RT60), so a host bouncing the track does not cut an audible tail.
-: the strictest case, since the dry signal cannot mask a click.
+  - B6 runs with Mix = 1 when the jumping parameter is not Mix: the strictest case, since the dry signal cannot mask a click.
 
 ### Agent mistakes
+- Two mutation runs were read against tests that already failed on the original code: a render test that counted the dry NaN at Mix 1 (0 times NaN is NaN) and a unit test with an off-by-one echo index. Their "kills" were meaningless. Detected by the agent when a mutant that should have survived was reported killed. Fixed: the tests, and the mutation script now refuses to run unless the original builds and passes. Lesson: confirm the original passes before every mutation run; an empty `tail` is not a pass.
+- A `docs:` commit (`e4d112e`) overwrote the start of the B6 plan bullet while inserting the review decisions, leaving a fragment. Detected by the agent while closing the slice; restored in the closing commit. Lesson: after an automated edit of a document, read the diff around the insertion point.
 - The mutation script restored each file with `mv` from a copy made before the mutation, so the restored file was older than the mutant's object file and Ninja did not recompile it: the debug binary kept the last mutation. Detected by the agent when `scripts/test.sh` failed right after the mutation runs. The mutation results themselves were valid (each mutant was newer than its object). Fixed: the script touches the restored file and rebuilds. Lesson: restoring a file must leave the build in the original state, not just the source.
 - At the end of the first slice 1 session, the author asked whether anything would be lost; the agent said no without checking. The block 3 plan lived only in the conversation and was lost. Lesson: end-of-session checks need evidence, not reassurance.
 - The S-curve smoother was proposed after B6 failed with the linear ramp, checked only against single parameter jumps. Under automation it restarted from zero slope every block and lagged badly at small buffers. Detected by the slice code review. Fixed with a slope-preserving Hermite ramp and an automation test across block sizes. Lesson: a smoother must be checked under continuous automation and several block sizes, not only on a single step.
@@ -126,6 +129,10 @@
 - libc++ hardening on the CI runner (Xcode 26.3 SDK): run 49265315326 was green in 14 min 22 s versus 13 min 43 s before, no measurable cost.
 
 ### Pending
+- Listening checks (author, in Live), slice 1: the 97 ms comb at several Space values; the 30 ms Hermite smoothing of Mix and Space, both on jumps and under automation; the wet limiter knee (below).
+- B6 passes trivially for Shimmer and Tone, which have no effect yet; it cannot be proven by mutation for them until slices 3 and 4.
+- The loop gain clamp and the Mix clamp after the smoother (fix `bc30f0f`) survive mutation: no test drives the smoother past its range. A test needs automation that reverses sharply near the ends of the range.
+- The mutation script lives only in the session scratchpad. Proposal for the author: keep it in `scripts/` (needs approval and a security review, CLAUDE.md Workflow 4).
 - SPEC changes approved by the author (2026-12-14), to apply in a `docs:` commit at the start of the next session, before block 2. Done 2026-12-14. Exact texts:
   - 3.1, S3 row: `| S3 | No runaway: with Space and Shimmer at 1 and Freeze off, after 2 s of white noise peaking at -50 dBFS, the short-term RMS (400 ms windows) never rises more than 1 dB above its level 2 s after the input stopped, over 120 s. The low input level keeps a healthy loop below the wet limiter, so the limiter cannot hide a runaway. | Auto |`
   - 3.1, S5 row: `| S5 | Processing silence does not cost more than 1.5 x the time of processing a normal signal (no denormal CPU spikes). Silence is the tail of an impulse decaying into silence at Space 0; the normal signal is white noise. That tail also contains no subnormal values. | Auto |`
@@ -135,3 +142,14 @@
 - Slice 1 review findings not fixed, by decision (2026-12-15): an absurd sample rate in `prepareToPlay` (0, negative, NaN) gives wrong audio but no memory error, and SPEC 1.5 says nothing about it; `render::mean()` on an empty buffer returns NaN (tooling misuse only).
 - Listening check (author): the wet limiter knee (-6 dBFS, indicative), in Live with loud material at high Space. A full-scale sine at Space 1 already peaks around 1.03 in the wet path, so the limiter will saturate audibly until auto gain (slice 7).
 - `.claude/agents/security-reviewer.md`: the author updates the description to the new review rule (the sandbox blocks the agent from writing there). Done 2026-12-14 by the author.
+
+## Slice 1: Delay line + feedback
+
+- Date: 2026-12-15
+- Commits: 319d0b0..the commit that adds this entry
+- Usage: not measured (no ccusage run in this session).
+- Acceptance criteria introduced (SPEC 4.9): B6, S2, S3 (basic), S5 and S6 (basic) pass, automated. Earlier ones stay green (B1, B8, B9 layouts, B11, P2, H1, H2, S1, S7). Manual: the listening checks under Pending.
+- Spec issues found: S6 with an abrupt sine fails on a healthy comb (fixed by the faded-in input); the click detector needed an absolute floor; a linear parameter ramp clicks by the approved detector.
+- Agent mistakes: see "Agent mistakes" in the running notes (mutation restore, lost block 3 plan, untested assumption about Mix, smoother checked only on single jumps, mutation runs on failing tests, an overwritten plan bullet).
+- Changes made because of them: plans and decisions live in the repo as soon as approved; sessions end with a list pointing to where each decision lives; the mutation script restores with a rebuild and refuses to run on a failing original.
+- Review findings (code and security reviewers, 2026-12-15): fixed: smoother lag under automation, NaN poisoning the loop, tail length, processBlock before prepareToPlay, fewer than two channels, non-positive RT60 in the table, the S5 timing caveat. Not fixed, by decision: absurd sample rates, `mean()` on an empty buffer.
