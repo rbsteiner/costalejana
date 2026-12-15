@@ -108,3 +108,12 @@ TEST_CASE("Feedback delay: NaN or Inf input enters the loop as silence", "[unit]
     CHECK_THAT(output[5], WithinRel(1.0f, 1e-6f));
     CHECK_THAT(output[10], WithinRel(0.9f, 1e-6f));
 }
+
+TEST_CASE("Feedback delay: reports whether it has been prepared", "[unit][dsp]")
+{
+    FeedbackDelay delay;
+    CHECK_FALSE(delay.isPrepared());
+
+    delay.prepare(8);
+    CHECK(delay.isPrepared());
+}

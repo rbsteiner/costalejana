@@ -234,3 +234,31 @@ TEST_CASE("Wet path: the reported tail is twice the RT60 Space asks for", "[plug
                                     costalejana::macro::spaceToDecaySeconds, spaceValue));
     CHECK(std::abs(processor.getTailLengthSeconds() - expected) <= 1e-6);
 }
+
+TEST_CASE("A host that skips prepareToPlay gets its audio back untouched", "[plugin]")
+{
+    costalejana::PluginProcessor processor;
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    fillWithNoise(buffer);
+    const juce::AudioBuffer<float> input(buffer);
+    juce::MidiBuffer midi;
+
+    processor.processBlock(buffer, midi);
+
+    CHECK(maxDifference(buffer, 0, input, 0) <= 0.0f);
+    CHECK(maxDifference(buffer, 1, input, 1) <= 0.0f);
+}
+
+TEST_CASE("A one-channel buffer against the stereo layout comes back untouched", "[plugin]")
+{
+    costalejana::PluginProcessor processor;
+    prepare(processor, juce::AudioChannelSet::stereo());
+    juce::AudioBuffer<float> buffer(1, blockSize);
+    fillWithNoise(buffer);
+    const juce::AudioBuffer<float> input(buffer);
+    juce::MidiBuffer midi;
+
+    processor.processBlock(buffer, midi);
+
+    CHECK(maxDifference(buffer, 0, input, 0) <= 0.0f);
+}

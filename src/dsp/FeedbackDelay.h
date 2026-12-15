@@ -27,6 +27,9 @@ public:
     // Clears the content without allocating.
     void reset() noexcept;
 
+    // False until prepare() has run: processing before that is not allowed.
+    [[nodiscard]] bool isPrepared() const noexcept;
+
     // Feeds one input sample and returns the delayed signal: the echoes only,
     // without the input itself. A loop gain below 1 makes the echoes decay.
     // A NaN or infinite input is fed as 0, so it cannot poison the loop.

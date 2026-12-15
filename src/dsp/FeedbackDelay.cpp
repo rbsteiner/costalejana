@@ -23,6 +23,11 @@ void FeedbackDelay::reset() noexcept
     line.reset();
 }
 
+bool FeedbackDelay::isPrepared() const noexcept
+{
+    return line.maximumDelay() > 0;
+}
+
 float FeedbackDelay::process(float input, float loopGain) noexcept
 {
     // A NaN or Inf written into the loop would recirculate for ever; it

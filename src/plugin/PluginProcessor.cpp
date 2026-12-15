@@ -92,15 +92,22 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 {
     const juce::ScopedNoDenormals noDenormals;
 
+    // A host that breaks its contract (no prepareToPlay yet, or a buffer
+    // without the stereo output this processor declares) gets its audio back
+    // untouched instead of an out-of-bounds write.
+    if (!loop.isPrepared() || buffer.getNumChannels() < 2)
+    {
+        return;
+    }
+
     // With mono input JUCE passes a two-channel buffer whose second channel
     // does not hold input. The dry signal is copied there at unity gain, so
     // both outputs carry the untouched input (SPEC 1.2). Stereo input already
     // sits in place and is left as is.
-    if (getMainBusNumInputChannels() == 1 && buffer.getNumChannels() > 1)
+    if (getMainBusNumInputChannels() == 1)
     {
         buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
     }
-    jassert(buffer.getNumChannels() == 2);
 
     // Parameters change between blocks; the smoothers spread each change over
     // smoothingSeconds, sample by sample.
