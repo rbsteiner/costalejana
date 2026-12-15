@@ -147,7 +147,8 @@
 
 - Date: 2026-12-15
 - Commits: 319d0b0..the commit that adds this entry
-- Usage: not measured (no ccusage run in this session).
+- Usage: 47,624,456 tokens, $19.93 (ccusage 20.1.2, run by the author on 2026-12-15 at 10:19 UTC, shortly after the close commit; 2 sessions: 67b8b943 with 10,315,900 tokens and $5.85, 48c1206c with 37,308,556 tokens and $14.08). Attribution by last activity after the slice base commit 319d0b0: ccusage gives no start times, so 67b8b943 may also hold the docs commit 12a6374 made just before the base. 48c1206c holds 36.4 M cache-read tokens of its 37.3 M: as in slice 0, cost follows session length.
+- Compared with slice 0 (44,074,317 tokens, $23.06 as recorded at its close): 8 % more tokens for 14 % less cost. Slice 0 is not recomputed: its session eaec6387 continued after that close (license, history rewrite, CI) and its current total of 47.2 M tokens and $21.58 includes that work.
 - Acceptance criteria introduced (SPEC 4.9): B6, S2, S3 (basic), S5 and S6 (basic) pass, automated. Earlier ones stay green (B1, B8, B9 layouts, B11, P2, H1, H2, S1, S7). Manual: the listening checks under Pending.
 - Spec issues found: S6 with an abrupt sine fails on a healthy comb (fixed by the faded-in input); the click detector needed an absolute floor; a linear parameter ramp clicks by the approved detector.
 - Agent mistakes: see "Agent mistakes" in the running notes (mutation restore, lost block 3 plan, untested assumption about Mix, smoother checked only on single jumps, mutation runs on failing tests, an overwritten plan bullet).
