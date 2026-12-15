@@ -6,8 +6,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
+#include <limits>
 #include <string>
+#include <tuple>
 #include <vector>
 
 // Render tests (SPEC 4.1): the whole processor, offline, measured. Renders run
@@ -371,4 +376,75 @@ TEST_CASE("S6 (basic): the output mean over 10 s stays below 1e-4", "[render]")
         INFO("channel " << channel << ": mean " << mean);
         CHECK(std::abs(mean) < 1e-4f);
     }
+}
+
+namespace
+{
+
+// S5 "silence": the tail of an impulse decaying into silence at Space 0
+// (RT60 0.8 s). In 12 s it falls about 900 dB, through the whole subnormal
+// range: without flush-to-zero it would still hold subnormals at the end.
+constexpr double tailSeconds = 12.0;
+
+[[nodiscard]] RenderSettings spaceZeroWetOnly()
+{
+    return {
+        .sampleRate = sampleRate,
+        .blockSizes = BlockSizes::fixed(512),
+        .parameters = {{.id = "space", .value = 0.0f}, {.id = "mix", .value = 1.0f}},
+        .changes = {},
+    };
+}
+
+// Shortest of several timings of the same render, to keep scheduler noise
+// out of the comparison.
+[[nodiscard]] double fastestRenderSeconds(const juce::AudioBuffer<float>& input)
+{
+    constexpr int runs = 5;
+    auto fastest = std::numeric_limits<double>::infinity();
+    for (int run = 0; run < runs; ++run)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        std::ignore = renderThroughProcessor(input, spaceZeroWetOnly());
+        const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+        fastest = std::min(fastest, elapsed.count());
+    }
+    return fastest;
+}
+
+} // namespace
+
+TEST_CASE("S5: a tail decaying into silence holds no subnormal values", "[render]")
+{
+    const auto output = renderThroughProcessor(
+        costalejana::render::impulse(sampleRate, tailSeconds), spaceZeroWetOnly());
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        INFO("channel " << channel);
+        int subnormals = 0;
+        for (int sample = 0; sample < output.getNumSamples(); ++sample)
+        {
+            if (std::fpclassify(output.getSample(channel, sample)) == FP_SUBNORMAL)
+            {
+                ++subnormals;
+            }
+        }
+        CHECK(subnormals == 0);
+        // The tail really reached silence, so the check above covered the
+        // whole way down.
+        CHECK(std::abs(output.getSample(channel, output.getNumSamples() - 1)) <= 0.0f);
+    }
+}
+
+TEST_CASE("S5: processing silence costs at most 1.5 x processing a normal signal", "[render]")
+{
+    const auto silenceSeconds =
+        fastestRenderSeconds(costalejana::render::impulse(sampleRate, tailSeconds));
+    const auto noiseSeconds =
+        fastestRenderSeconds(costalejana::render::whiteNoise(sampleRate, tailSeconds, noiseSeed));
+    INFO("decaying tail " << silenceSeconds << " s, white noise " << noiseSeconds
+                          << " s (fastest of 5 renders of 12 s)");
+
+    CHECK(silenceSeconds <= 1.5 * noiseSeconds);
 }
