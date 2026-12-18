@@ -7,8 +7,9 @@ namespace costalejana::dsp
 {
 
 // Fixed-capacity delay line: a circular buffer that remembers the last
-// `maximumDelay()` samples written to it. Reads use whole-sample delays;
-// interpolated reads arrive with modulation (SPEC 4.9, slice 2).
+// `maximumDelay()` samples written to it. Reads use whole-sample delays, or
+// fractional ones interpolated between the two nearest samples (needed when
+// the delay moves smoothly: modulation and Space, SPEC 1.3).
 //
 // prepare() allocates and must not run on the audio thread. Everything else
 // is real-time safe.
@@ -29,6 +30,14 @@ public:
     // maximumDelay(). Returns 0 for positions not written since the last
     // prepare() or reset().
     [[nodiscard]] float read(std::size_t delaySamples) const noexcept;
+
+    // The signal `delaySamples` writes ago, where the delay may fall between
+    // two samples, with 1 <= delaySamples <= maximumDelay() - 1 (the sample
+    // after the whole part must exist). Linear interpolation: a weighted mean
+    // of the two nearest samples, so it never exceeds either of them and
+    // cannot add gain to a feedback loop (PROCESS.md, slice 2 decisions).
+    // Whole delays give exactly read(delaySamples).
+    [[nodiscard]] float readInterpolated(float delaySamples) const noexcept;
 
     [[nodiscard]] std::size_t maximumDelay() const noexcept;
 

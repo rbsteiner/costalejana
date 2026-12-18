@@ -33,6 +33,17 @@ float DelayLine::read(std::size_t delaySamples) const noexcept
     return buffer[(writeIndex + buffer.size() - delaySamples) % buffer.size()];
 }
 
+float DelayLine::readInterpolated(float delaySamples) const noexcept
+{
+    assert(delaySamples >= 1.0f && delaySamples <= static_cast<float>(buffer.size()) - 1.0f);
+    // The delay is positive, so the cast truncates to its whole part.
+    const auto whole = static_cast<std::size_t>(delaySamples);
+    const auto fraction = delaySamples - static_cast<float>(whole);
+    const auto nearer = read(whole);
+    const auto further = read(whole + 1);
+    return nearer + (fraction * (further - nearer));
+}
+
 std::size_t DelayLine::maximumDelay() const noexcept
 {
     return buffer.size();
