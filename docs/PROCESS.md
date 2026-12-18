@@ -174,6 +174,7 @@
 - The `costalejana-render` executable stays deferred: listening in Live is enough for now.
 
 ### Slice 2 plan
+- Block 1: done (e1ffc26..81a7c50). The RT60 guard changed from the plan: a Schroeder curve always falls to nothing at the end of a cut render, so "never falls 35 dB" could never trigger; the render must instead last one measured RT60 after the fit starts.
 - Block 1, DSP pieces and metrics (the processor does not change), one commit each:
   1. feat: fractional (linearly interpolated) reads in `DelayLine`, with tests of exact values at whole positions and of continuity.
   2. test: render metrics RT60 (Schroeder backward integration, line fit between -5 and -35 dB) and inter-channel correlation, with unit tests: synthetic exponentially decaying noise of known RT60, identical signals (correlation 1), independent signals (near 0).
@@ -190,6 +191,12 @@
   11. test: S4. Mutation: loop gain slightly above the one the RT60 asks for.
   12. docs: slice close.
 
+### Agent mistakes
+- The metrics commit was made with clang-tidy failing: the command chained the commit on the test script only, and the lint failure scrolled past. Detected by the agent in the same output; fixed and amended before any push. Lesson: chain the commit on lint and tests together (`lint && test && commit`), never on the last command alone.
+
 ### Pending
 - Listening check (author, in Live): the pitch glide while moving Space (slow `int_size` smoothing), accepted as a chosen aberration.
-- SPEC 1.3 wording for the line lengths and pre-diffusion delays: the agent sends it to the author before committing.
+- SPEC 1.3 wording for the line lengths and pre-diffusion delays: proposed to the author on 2026-12-18, awaiting approval. Draft:
+  - Pre-diffusion, first bullet: `- A chain of 4 allpass filters with fixed delays of 1.4792, 2.2708, 3.3958 and 4.8542 ms (*indicative*). At 48 kHz these are 71, 109, 163 and 233 samples, distinct primes; at other rates the ratios hold. The delays do not scale with Space.`
+  - FDN tank, first bullet: `- 8 delay lines whose lengths at size 1 are 99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708 and 300.0208 ms (*indicative*): log-spaced from 100 to 300 ms, each a prime number of samples at 48 kHz (4799 to 14401). "Mutually prime" cannot hold literally once lengths scale with Space and change with the sample rate; scaling keeps the ratios, which is what avoids common periodicities. Lengths are converted to samples at the current sample rate.`
+  - FDN tank, delay lengths bullet: `- Delay lengths scale with int_size (Space): at size 0.15 they span about 15 to 45 ms. int_size has its own slow smoother (1 s, *indicative*) so a Space move glides the pitch gently instead of reading backwards (an accepted chosen aberration).`
