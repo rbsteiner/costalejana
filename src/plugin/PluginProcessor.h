@@ -1,7 +1,8 @@
 #pragma once
 
-#include "../dsp/FeedbackDelay.h"
+#include "../dsp/FdnTank.h"
 #include "../dsp/ParameterSmoother.h"
+#include "../dsp/PreDiffuser.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -10,9 +11,9 @@
 namespace costalejana
 {
 
-// Slice 1 (SPEC 4.9): the wet path is a single feedback delay whose decay
-// follows Space, mixed with the dry input by Mix. Shimmer, Tone, Interval and
-// Freeze have no effect yet.
+// Slice 2 (SPEC 4.9): the wet path is pre-diffusion into an 8-line FDN tank
+// whose decay, size, diffusion and modulation follow Space, mixed with the
+// dry input by Mix. Shimmer, Tone, Interval and Freeze have no effect yet.
 class PluginProcessor final : public juce::AudioProcessor
 {
 public:
@@ -61,9 +62,17 @@ private:
     std::atomic<float>* space = nullptr;
     std::atomic<float>* mix = nullptr;
 
-    dsp::FeedbackDelay loop;
-    dsp::ParameterSmoother loopGain;
+    dsp::PreDiffuser preDiffuser;
+    dsp::FdnTank tank;
+    // Space drives decay, diffusion and modulation depth through their curves,
+    // evaluated per sample from this smoothed value.
+    dsp::ParameterSmoother spaceLevel;
+    // The line lengths glide much more slowly than everything else: a fast
+    // length change would read the delay lines backwards (PROCESS.md, slice 2
+    // decisions).
+    dsp::ParameterSmoother sizeLevel;
     dsp::ParameterSmoother mixLevel;
+    double currentSampleRate = 0.0;
 
     JUCE_LEAK_DETECTOR(PluginProcessor)
 };

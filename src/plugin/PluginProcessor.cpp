@@ -1,12 +1,12 @@
 #include "PluginProcessor.h"
 
-#include "../dsp/LoopGain.h"
 #include "../dsp/SoftLimiter.h"
 #include "MacroCurves.h"
 #include "Parameters.h"
 #include "State.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <span>
@@ -17,17 +17,27 @@ namespace costalejana
 namespace
 {
 
-// One trip around the loop. 100 ms would put 220 Hz, the B6 and S6 test tone,
-// on a resonance peak of the comb (PROCESS.md, slice 1 plan decisions).
-constexpr float loopSeconds = 0.097f;
+// Pre-diffusion delays (SPEC 1.3): at 48 kHz, 71, 109, 163 and 233 samples,
+// distinct primes. They do not scale with Space.
+constexpr std::array<double, dsp::PreDiffuser::stageCount> preDiffusionMs{
+    1.4792,
+    2.2708,
+    3.3958,
+    4.8542,
+};
 
-// Ramp time of the loop gain and Mix (SPEC 1.5; indicative, tuned by
-// ear).
+// FDN line lengths at size 1 (SPEC 1.3): log-spaced from 100 to 300 ms, each
+// a prime number of samples at 48 kHz.
+constexpr std::array<double, dsp::FdnTank::lineCount> tankLengthsMs{
+    99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708, 300.0208,
+};
+
+// Ramp time of Space and Mix (SPEC 1.5; indicative, tuned by ear).
 constexpr double smoothingSeconds = 0.030;
 
-// The delay buffer is sized for the highest supported rate (SPEC 1.5), or the
-// current one if a host goes beyond it.
-constexpr double maximumSupportedSampleRate = 96000.0;
+// Ramp time of int_size (SPEC 1.3; indicative): slow enough that a Space
+// move glides the pitch instead of reading the lines backwards.
+constexpr double sizeSmoothingSeconds = 1.0;
 
 constexpr float halfPi = std::numbers::pi_v<float> * 0.5f;
 
@@ -36,14 +46,14 @@ constexpr float halfPi = std::numbers::pi_v<float> * 0.5f;
     return macro::evaluate(macro::spaceToDecaySeconds, spaceValue);
 }
 
-[[nodiscard]] float loopGainFor(float spaceValue) noexcept
+[[nodiscard]] float sizeFor(float spaceValue) noexcept
 {
-    return dsp::loopGainForDecay(loopSeconds, decaySecondsFor(spaceValue));
+    return macro::evaluate(macro::spaceToSize, spaceValue);
 }
 
-[[nodiscard]] std::size_t samplesFor(float seconds, double sampleRate)
+[[nodiscard]] int rampSamplesFor(double seconds, double sampleRate)
 {
-    return static_cast<std::size_t>(std::lround(static_cast<double>(seconds) * sampleRate));
+    return static_cast<int>(std::lround(seconds * sampleRate));
 }
 
 } // namespace
@@ -62,14 +72,35 @@ PluginProcessor::PluginProcessor()
 
 void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
-    loop.prepare(samplesFor(loopSeconds, std::max(sampleRate, maximumSupportedSampleRate)));
-    loop.setDelay(samplesFor(loopSeconds, sampleRate));
+    // Buffers are sized for this sample rate: a new rate always comes through
+    // prepareToPlay again, which sizes them anew.
+    const auto samplesPerMs = sampleRate / 1000.0;
+
+    std::array<std::size_t, dsp::PreDiffuser::stageCount> preDiffusionSamples{};
+    std::ranges::transform(preDiffusionMs, preDiffusionSamples.begin(),
+                           [samplesPerMs](double ms)
+                           {
+                               const auto samples = std::lround(ms * samplesPerMs);
+                               return static_cast<std::size_t>(std::max(samples, 1L));
+                           });
+    preDiffuser.prepare(preDiffusionSamples);
+
+    // Kept fractional, so the ratios between the lengths hold at every rate.
+    std::array<float, dsp::FdnTank::lineCount> tankLengthsSamples{};
+    std::ranges::transform(tankLengthsMs, tankLengthsSamples.begin(), [samplesPerMs](double ms)
+                           { return static_cast<float>(ms * samplesPerMs); });
+    tank.prepare(tankLengthsSamples, sampleRate,
+                 static_cast<float>(macro::deepestModulationMs * samplesPerMs),
+                 macro::modulationRateHz);
+    currentSampleRate = sampleRate;
 
     // Parameters set before playback (a restored session) apply at once,
     // without a ramp from the defaults.
-    const auto rampSamples = static_cast<int>(std::lround(smoothingSeconds * sampleRate));
-    loopGain.reset(rampSamples);
-    loopGain.setCurrentAndTargetValue(loopGainFor(space->load()));
+    const auto rampSamples = rampSamplesFor(smoothingSeconds, sampleRate);
+    spaceLevel.reset(rampSamples);
+    spaceLevel.setCurrentAndTargetValue(space->load());
+    sizeLevel.reset(rampSamplesFor(sizeSmoothingSeconds, sampleRate));
+    sizeLevel.setCurrentAndTargetValue(sizeFor(space->load()));
     mixLevel.reset(rampSamples);
     mixLevel.setCurrentAndTargetValue(mix->load());
 }
@@ -95,7 +126,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     // A host that breaks its contract (no prepareToPlay yet, or a buffer
     // without the stereo output this processor declares) gets its audio back
     // untouched instead of an out-of-bounds write.
-    if (!loop.isPrepared() || buffer.getNumChannels() < 2)
+    if (!tank.isPrepared() || buffer.getNumChannels() < 2)
     {
         return;
     }
@@ -110,11 +141,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     }
 
     // Parameters change between blocks; the smoothers spread each change over
-    // smoothingSeconds, sample by sample.
-    loopGain.setTargetValue(loopGainFor(space->load()));
-    const auto lowestLoopGain = loopGainFor(0.0f);
-    const auto highestLoopGain = loopGainFor(1.0f);
+    // their ramp time, sample by sample.
+    spaceLevel.setTargetValue(space->load());
+    sizeLevel.setTargetValue(sizeFor(space->load()));
     mixLevel.setTargetValue(mix->load());
+    const auto samplesPerMs = static_cast<float>(currentSampleRate / 1000.0);
 
     const auto numSamples = static_cast<std::size_t>(buffer.getNumSamples());
     const std::span left(buffer.getWritePointer(0), numSamples);
@@ -124,10 +155,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         // Sum to mono (SPEC 1.3). Mono input sits in both channels by now,
         // and (x + x) * 0.5 gives back x exactly.
         const auto input = (left[sample] + right[sample]) * 0.5f;
-        // The smoother can overshoot on a sharp reversal; the loop gain must
-        // stay within the curve's range, below 1.
-        const auto gainNow = std::clamp(loopGain.getNextValue(), lowestLoopGain, highestLoopGain);
-        const auto wet = dsp::softLimiter::process(loop.process(input, gainNow));
+
+        // The smoothers can overshoot on a sharp reversal; every value must
+        // stay within its curve's range (positive RT60, diffusion below 1,
+        // size and depth within what the tank was prepared for).
+        const auto spaceNow = std::clamp(spaceLevel.getNextValue(), 0.0f, 1.0f);
+        const auto sizeNow = std::clamp(sizeLevel.getNextValue(), dsp::FdnTank::minimumSize, 1.0f);
+        const auto diffusion = macro::evaluate(macro::spaceToDiffusion, spaceNow);
+        const auto depthSamples =
+            macro::evaluate(macro::spaceToModulationDepthMs, spaceNow) * samplesPerMs;
+
+        const auto diffused = preDiffuser.process(input, diffusion);
+        const auto wet = tank.process(diffused, sizeNow, decaySecondsFor(spaceNow), depthSamples);
+        const auto wetLeft = dsp::softLimiter::process(wet.left);
+        const auto wetRight = dsp::softLimiter::process(wet.right);
 
         // Equal-power crossfade (SPEC 1.3): Mix 0 is dry only, Mix 1 is wet only.
         // The dry gain is cos(mix * pi/2) written as sin((1 - mix) * pi/2): in
@@ -135,10 +176,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         const auto mixNow = std::clamp(mixLevel.getNextValue(), 0.0f, 1.0f);
         const auto dryGain = std::sin((1.0f - mixNow) * halfPi);
         const auto wetGain = std::sin(mixNow * halfPi);
-        // The wet signal is mono, copied to both channels (decorrelation is
-        // slice 2).
-        left[sample] = (left[sample] * dryGain) + (wet * wetGain);
-        right[sample] = (right[sample] * dryGain) + (wet * wetGain);
+        left[sample] = (left[sample] * dryGain) + (wetLeft * wetGain);
+        right[sample] = (right[sample] * dryGain) + (wetRight * wetGain);
     }
 }
 

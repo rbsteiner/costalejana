@@ -6,7 +6,6 @@ add_executable(CostalejanaTests
     unit/dsp/AllpassTests.cpp
     unit/dsp/DelayLineTests.cpp
     unit/dsp/FdnTankTests.cpp
-    unit/dsp/FeedbackDelayTests.cpp
     unit/dsp/HadamardTests.cpp
     unit/dsp/LoopGainTests.cpp
     unit/dsp/ModulationSourceTests.cpp

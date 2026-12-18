@@ -35,6 +35,55 @@ static_assert(std::ranges::all_of(spaceToDecaySeconds,
                                   [](const Breakpoint& point) { return point.value > 0.0f; }),
               "every RT60 in spaceToDecaySeconds must be positive");
 
+// Space to int_size, the factor that scales the FDN line lengths (SPEC 1.3).
+inline constexpr std::array spaceToSize{
+    Breakpoint{.macro = 0.00f, .value = 0.15f}, // lines of about 15 to 45 ms
+    Breakpoint{.macro = 0.25f, .value = 0.35f},
+    Breakpoint{.macro = 0.50f, .value = 0.55f},
+    Breakpoint{.macro = 0.75f, .value = 0.80f},
+    Breakpoint{.macro = 1.00f, .value = 1.00f}, // lines of 100 to 300 ms
+};
+
+// The tank cannot shrink its lines below this (dsp::FdnTank::minimumSize,
+// the int_size range of SPEC 2.3) or stretch them beyond their full size.
+static_assert(std::ranges::all_of(spaceToSize, [](const Breakpoint& point)
+                                  { return point.value >= 0.15f && point.value <= 1.0f; }),
+              "every size in spaceToSize must lie in [0.15, 1]");
+
+// Space to int_diffusion, the gain of the pre-diffusion allpass filters.
+inline constexpr std::array spaceToDiffusion{
+    Breakpoint{.macro = 0.00f, .value = 0.45f}, // transients softened
+    Breakpoint{.macro = 0.25f, .value = 0.55f},
+    Breakpoint{.macro = 0.50f, .value = 0.65f},
+    Breakpoint{.macro = 0.75f, .value = 0.70f},
+    Breakpoint{.macro = 1.00f, .value = 0.75f}, // transients fully smeared
+};
+
+// An allpass gain of 1 or more never decays; 0 or less is not diffusion.
+static_assert(std::ranges::all_of(spaceToDiffusion, [](const Breakpoint& point)
+                                  { return point.value > 0.0f && point.value < 1.0f; }),
+              "every diffusion in spaceToDiffusion must lie in (0, 1)");
+
+// Space to int_mod_depth, in ms: how far the modulated FDN lines wander.
+inline constexpr std::array spaceToModulationDepthMs{
+    Breakpoint{.macro = 0.00f, .value = 0.1f}, // barely any movement
+    Breakpoint{.macro = 0.25f, .value = 0.3f},
+    Breakpoint{.macro = 0.50f, .value = 0.6f},
+    Breakpoint{.macro = 0.75f, .value = 1.0f},
+    Breakpoint{.macro = 1.00f, .value = 1.5f}, // still only a few cents
+};
+
+// The tank holds room for the top of the int_mod_depth range (SPEC 2.3).
+inline constexpr float deepestModulationMs = 2.0f;
+static_assert(
+    std::ranges::all_of(spaceToModulationDepthMs, [](const Breakpoint& point)
+                        { return point.value >= 0.0f && point.value <= deepestModulationMs; }),
+    "every depth in spaceToModulationDepthMs must lie in [0, 2] ms");
+
+// Fixed internal values (SPEC 2.4): not driven by any macro in v1, tuned once
+// by ear. The others arrive with the slices that use them.
+inline constexpr float modulationRateHz = 0.3f; // int_mod_rate
+
 // The curve's value at `macroValue`. The breakpoints must be sorted by macro
 // value, with no two at the same one. Each breakpoint is hit exactly; outside
 // the first and last ones the end value holds. NaN gives the first value.

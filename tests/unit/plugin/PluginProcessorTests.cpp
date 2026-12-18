@@ -1,4 +1,3 @@
-#include "dsp/LoopGain.h"
 #include "plugin/MacroCurves.h"
 #include "plugin/PluginProcessor.h"
 #include "render/Renderer.h"
@@ -141,20 +140,20 @@ TEST_CASE("B9: only mono or stereo in to stereo out is accepted", "[plugin]")
 namespace
 {
 
-// Slice 1 loop length (PROCESS.md, slice 1 plan decisions).
-constexpr double loopSeconds = 0.097;
+// Line 0 of the tank at size 1 (SPEC 1.3), the shortest line and one that is
+// not modulated: no wet signal can come out before it has gone through once.
+constexpr double shortestLineMs = 99.9792;
 
-// Impulse height: low enough that every echo stays below the wet limiter's
-// knee (-6 dBFS), where the limiter passes the signal untouched. These tests
-// measure the loop, not the limiter.
+// Impulse height: low enough that the wet stays below the limiter's knee
+// (-6 dBFS), where the limiter passes the signal untouched. These tests
+// measure the tank, not the limiter.
 constexpr float impulse = 0.25f;
 
-// Renders a stereo impulse with Mix at 1 (wet only): its first echo lands one
-// loop after the impulse, its second one loop later at loop gain g.
+// Renders a stereo impulse of `seconds` with Mix at 1 (wet only).
 [[nodiscard]] juce::AudioBuffer<float> wetImpulseResponse(double rate, float left, float right,
-                                                          float spaceValue)
+                                                          float spaceValue, double seconds)
 {
-    const auto length = static_cast<int>(std::lround(3.0 * loopSeconds * rate));
+    const auto length = static_cast<int>(std::lround(seconds * rate));
     juce::AudioBuffer<float> input(2, length);
     input.clear();
     input.setSample(0, 0, left);
@@ -169,55 +168,72 @@ constexpr float impulse = 0.25f;
         });
 }
 
-[[nodiscard]] int loopSamples(double rate)
+[[nodiscard]] double energyBetween(const juce::AudioBuffer<float>& buffer, int channel, int start,
+                                   int end)
 {
-    return static_cast<int>(std::lround(loopSeconds * rate));
+    double energy = 0.0;
+    for (int sample = start; sample < end; ++sample)
+    {
+        const auto value = static_cast<double>(buffer.getSample(channel, sample));
+        energy += value * value;
+    }
+    return energy;
 }
 
 } // namespace
 
-TEST_CASE("Wet path: the first echo comes one 97 ms loop after the input at every rate", "[plugin]")
+TEST_CASE("Wet path: nothing comes out before the shortest line, then both channels carry wet",
+          "[plugin]")
 {
     const auto rate = GENERATE(44100.0, 48000.0, 96000.0);
-    INFO("sample rate " << rate);
+    const auto spaceValue = GENERATE(0.0f, 1.0f);
+    INFO("sample rate " << rate << ", space " << spaceValue);
 
-    const auto output = wetImpulseResponse(rate, impulse, impulse, 0.5f);
-    const auto echoAt = loopSamples(rate);
+    const auto output = wetImpulseResponse(rate, impulse, impulse, spaceValue, 0.5);
+    // The line is read with interpolation: the first sample it can give is
+    // at the whole part of its length.
+    const auto size = costalejana::macro::evaluate(costalejana::macro::spaceToSize, spaceValue);
+    const auto firstArrival =
+        static_cast<int>(shortestLineMs / 1000.0 * rate * static_cast<double>(size));
 
     for (int channel = 0; channel < 2; ++channel)
     {
         INFO("channel " << channel);
-        for (int sample = 0; sample < echoAt; ++sample)
+        for (int sample = 0; sample < firstArrival; ++sample)
         {
             REQUIRE(std::abs(output.getSample(channel, sample)) <= 0.0f);
         }
-        CHECK(std::abs(output.getSample(channel, echoAt) - impulse) <= dryTolerance);
+        CHECK(energyBetween(output, channel, firstArrival, output.getNumSamples()) > 0.0);
     }
 }
 
-TEST_CASE("Wet path: each trip around the loop applies the gain Space asks for", "[plugin]")
+TEST_CASE("Wet path: the tail lasts longer at a larger Space", "[plugin]")
 {
-    const auto spaceValue = GENERATE(0.0f, 0.5f, 1.0f);
-    INFO("space " << spaceValue);
+    // One second after the impulse, Space 0 (RT60 0.8 s) has fallen far
+    // further than Space 0.5 (RT60 6 s).
+    const auto small = wetImpulseResponse(sampleRate, impulse, impulse, 0.0f, 1.5);
+    const auto large = wetImpulseResponse(sampleRate, impulse, impulse, 0.5f, 1.5);
+    const auto from = static_cast<int>(sampleRate);
+    const auto to = small.getNumSamples();
 
-    const auto output = wetImpulseResponse(sampleRate, impulse, impulse, spaceValue);
-    const auto expectedGain = costalejana::dsp::loopGainForDecay(
-        static_cast<float>(loopSeconds),
-        costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, spaceValue));
-
-    CHECK(std::abs(output.getSample(0, 2 * loopSamples(sampleRate)) - (impulse * expectedGain)) <=
-          dryTolerance);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        INFO("channel " << channel);
+        CHECK(energyBetween(large, channel, from, to) > energyBetween(small, channel, from, to));
+    }
 }
 
-TEST_CASE("Wet path: stereo input is summed to mono and the wet reaches both channels", "[plugin]")
+TEST_CASE("Wet path: stereo input is summed to mono and the two outputs differ", "[plugin]")
 {
-    // Only the left channel has input: (L + R) * 0.5 halves it, and both
-    // outputs carry that same mono wet signal.
-    const auto output = wetImpulseResponse(sampleRate, impulse, 0.0f, 0.5f);
-    const auto echoAt = loopSamples(sampleRate);
+    // (L + R) * 0.5: an impulse on the left only gives the same mono input
+    // as half of it on both channels.
+    const auto leftOnly = wetImpulseResponse(sampleRate, impulse, 0.0f, 0.5f, 0.5);
+    const auto both = wetImpulseResponse(sampleRate, impulse * 0.5f, impulse * 0.5f, 0.5f, 0.5);
 
-    CHECK(std::abs(output.getSample(0, echoAt) - (impulse * 0.5f)) <= dryTolerance);
-    CHECK(std::abs(output.getSample(1, echoAt) - (impulse * 0.5f)) <= dryTolerance);
+    CHECK(maxDifference(leftOnly, 0, both, 0) <= dryTolerance);
+    CHECK(maxDifference(leftOnly, 1, both, 1) <= dryTolerance);
+    // Decorrelated taps (SPEC 1.3): left and right are different signals.
+    CHECK(maxDifference(leftOnly, 0, leftOnly, 1) > 0.0f);
 }
 
 TEST_CASE("Wet path: the reported tail is twice the RT60 Space asks for", "[plugin]")

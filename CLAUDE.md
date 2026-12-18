@@ -50,7 +50,7 @@ Source of truth, in this order:
 Inside `processBlock` and everything it calls:
 - No allocation, no locks, no waiting, no system calls, no I/O, no logging, no exceptions.
 - Cross-thread communication through atomics or lock-free structures only.
-- All buffers allocated in `prepareToPlay`, sized for the maximum supported sample rate and delay lengths.
+- All buffers allocated in `prepareToPlay`, sized for its sample rate and the longest delays and modulation.
 - Times in milliseconds or seconds, converted with the current sample rate. No hardcoded sample counts.
 
 ### Code structure

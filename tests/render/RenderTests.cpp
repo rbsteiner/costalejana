@@ -227,10 +227,16 @@ TEST_CASE("B6: jumping a float parameter 0 to 1 and back between two blocks make
     // Shimmer and Tone have no effect until slices 3 and 4, so they pass
     // trivially for now.
     const auto* jumping = GENERATE("space", "shimmer", "tone", "mix");
-    INFO("jumping " << jumping << "; 220 Hz sine faded in over 50 ms; blocks of 512");
+    INFO("jumping " << jumping << "; 220 Hz sine at -20 dBFS faded in over 50 ms; blocks of 512");
 
-    const auto input = costalejana::render::fadedIn(
-        costalejana::render::sine(sampleRate, 3.0, 220.0), sampleRate, 0.05);
+    // At -20 dBFS: a sustained full-scale tone builds up in the tank at the
+    // long RT60 of Space 1 until the wet limiter saturates, and its harmonics
+    // look like clicks to the detector. B6 is about parameter jumps, not the
+    // limiter; auto gain arrives in slice 7 (PROCESS.md, slice 2 decisions).
+    constexpr float level = 0.1f;
+    auto input = costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 3.0, 220.0),
+                                              sampleRate, 0.05);
+    input.applyGain(level);
 
     // Mix 1 unless Mix itself jumps: with no dry signal, nothing masks a
     // click in the wet path.

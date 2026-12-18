@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <span>
 
 // Macro curve unit tests (SPEC 4.2): interpolation hits every breakpoint
 // exactly and is monotonic where the table is monotonic.
@@ -18,6 +19,9 @@ using Catch::Matchers::WithinULP;
 using costalejana::macro::Breakpoint;
 using costalejana::macro::evaluate;
 using costalejana::macro::spaceToDecaySeconds;
+using costalejana::macro::spaceToDiffusion;
+using costalejana::macro::spaceToModulationDepthMs;
+using costalejana::macro::spaceToSize;
 
 } // namespace
 
@@ -27,6 +31,24 @@ TEST_CASE("Macro curves: Space to decay hits every breakpoint exactly", "[unit][
     {
         INFO("Space " << macro);
         CHECK_THAT(evaluate(spaceToDecaySeconds, macro), WithinULP(value, 0));
+    }
+}
+
+TEST_CASE("Macro curves: Space to size, diffusion and modulation depth hit every breakpoint",
+          "[unit][macro]")
+{
+    const std::array<std::span<const Breakpoint>, 3> curves{
+        spaceToSize,
+        spaceToDiffusion,
+        spaceToModulationDepthMs,
+    };
+    for (const auto& curve : curves)
+    {
+        for (const auto& [macro, value] : curve)
+        {
+            INFO("Space " << macro << ", value " << value);
+            CHECK_THAT(evaluate(curve, macro), WithinULP(value, 0));
+        }
     }
 }
 
