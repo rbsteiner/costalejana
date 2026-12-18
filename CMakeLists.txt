@@ -64,8 +64,10 @@ juce_add_plugin(Costalejana
 
 target_sources(Costalejana
     PRIVATE
+        src/dsp/Allpass.cpp
         src/dsp/DelayLine.cpp
         src/dsp/FeedbackDelay.cpp
+        src/dsp/PreDiffuser.cpp
         src/plugin/MacroCurves.cpp
         src/plugin/Parameters.cpp
         src/plugin/PluginProcessor.cpp
