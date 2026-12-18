@@ -639,7 +639,9 @@ TEST_CASE("B9: mono and stereo input give decorrelated wet left and right", "[re
 
     const auto coefficient = costalejana::render::correlation(output, 0, 1);
     INFO("correlation " << coefficient);
-    CHECK(coefficient < 0.5f);
+    // Absolute: a strongly negative correlation would cancel the reverb when
+    // summed to mono (SPEC B9).
+    CHECK(std::abs(coefficient) < 0.5f);
 }
 
 TEST_CASE("B10: the RT60 at 44.1, 88.2 and 96 kHz is within 10 % of the 48 kHz one", "[render]")
