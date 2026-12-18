@@ -282,7 +282,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 | B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. | Auto (click detector) |
 | B7 | Changing Interval while sound is playing produces no click. | Auto (click detector) |
 | B8 | Determinism: two renders with the same input, settings and build are bit-identical. | Auto |
-| B9 | Bus layouts: mono in / stereo out and stereo in / stereo out both work. Wet left and right are decorrelated: correlation coefficient below 0.5 for a noise input. | Auto |
+| B9 | Bus layouts: mono in / stereo out and stereo in / stereo out both work. Wet left and right are decorrelated: the absolute value of the correlation coefficient is below 0.5 for a noise input (a strongly negative correlation would cancel the reverb when summed to mono). | Auto |
 | B10 | Sample rates 44.1, 48, 88.2 and 96 kHz: RT60 within ±10 % of the 48 kHz value, and B5 holds at every rate. | Auto |
 | B11 | Block size independence: renders with block sizes 1, 32, 128, 1024 and a seeded random variable size differ by less than 1e-6 per sample. | Auto |
 
