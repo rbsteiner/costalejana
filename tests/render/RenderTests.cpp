@@ -1,4 +1,5 @@
 #include "dsp/SoftLimiter.h"
+#include "plugin/MacroCurves.h"
 #include "render/Metrics.h"
 #include "render/Renderer.h"
 #include "render/Signals.h"
@@ -531,4 +532,87 @@ TEST_CASE("One NaN in the input does not poison the wet signal", "[render]")
     const juce::AudioBuffer<float> afterBadSample(
         output.getArrayOfWritePointers(), 2, badSample + 1, output.getNumSamples() - badSample - 1);
     CHECK_FALSE(costalejana::render::containsNonFinite(afterBadSample));
+}
+
+namespace
+{
+
+// An impulse at -20 dBFS into the wet path only, rendered for `seconds`.
+// Low enough that the wet limiter never acts: B2 and B10 measure the loop,
+// not the limiter (PROCESS.md, slice 2 plan decisions). The callers check it.
+[[nodiscard]] juce::AudioBuffer<float> impulseTail(double rate, double seconds, float space)
+{
+    auto input = costalejana::render::impulse(rate, seconds);
+    input.applyGain(juce::Decibels::decibelsToGain(-20.0f));
+    return renderThroughProcessor(input, {
+                                             .sampleRate = rate,
+                                             .blockSizes = BlockSizes::fixed(512),
+                                             .parameters =
+                                                 {
+                                                     {.id = "space", .value = space},
+                                                     {.id = "shimmer", .value = 0.0f},
+                                                     {.id = "mix", .value = 1.0f},
+                                                 },
+                                             .changes = {},
+                                         });
+}
+
+// The limiter is linear below its knee, so a peak under it means the limiter
+// left the tail untouched.
+void requireLimiterIdle(const juce::AudioBuffer<float>& output)
+{
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto peak = output.getMagnitude(channel, 0, output.getNumSamples());
+        INFO("channel " << channel << ": peak " << juce::Decibels::gainToDecibels(peak) << " dBFS");
+        if (!(peak < costalejana::dsp::softLimiter::knee))
+        {
+            FAIL("invalid setup: the wet limiter acted on the impulse tail");
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("B2: the measured RT60 is within 20 % of int_decay at the Space anchors", "[render]")
+{
+    const auto space = GENERATE(0.0f, 0.25f, 0.5f, 0.75f);
+    // int_decay is the Space curve itself (SPEC 2.4): reading it from the
+    // table keeps the test right when the curve is tuned.
+    const auto expected =
+        costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, space);
+    // The RT60 metric needs one measured RT60 after its fit starts; 1.5 x the
+    // expected value covers the +20 % bound with room to spare.
+    const auto seconds = (1.5 * expected) + 1.0;
+    INFO("space " << space << ", int_decay " << expected << " s; impulse at -20 dBFS, Shimmer 0, "
+                  << "Mix 1, " << seconds << " s at 48 kHz");
+
+    const auto output = impulseTail(sampleRate, seconds, space);
+    requireLimiterIdle(output);
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto rt60 = costalejana::render::rt60Seconds(output, channel, sampleRate);
+        INFO("channel " << channel << ": RT60 " << rt60 << " s");
+        CHECK(rt60 >= 0.8f * expected);
+        CHECK(rt60 <= 1.2f * expected);
+    }
+}
+
+TEST_CASE("B2: at Space 1 the measured RT60 is at least 30 s", "[render]")
+{
+    // int_decay is 60 s here; the render lasts long enough for the metric to
+    // measure a tail that long, so the bound is checked, not assumed.
+    constexpr double seconds = 91.0;
+    INFO("space 1; impulse at -20 dBFS, Shimmer 0, Mix 1, " << seconds << " s at 48 kHz");
+
+    const auto output = impulseTail(sampleRate, seconds, 1.0f);
+    requireLimiterIdle(output);
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto rt60 = costalejana::render::rt60Seconds(output, channel, sampleRate);
+        INFO("channel " << channel << ": RT60 " << rt60 << " s");
+        CHECK(rt60 >= 30.0f);
+    }
 }
