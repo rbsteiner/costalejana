@@ -17,7 +17,9 @@ namespace
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
+using costalejana::render::correlation;
 using costalejana::render::mean;
+using costalejana::render::rt60Seconds;
 using costalejana::render::windowedRms;
 
 constexpr double sampleRate = 48000.0;
@@ -39,6 +41,32 @@ constexpr double windowSeconds = 0.1;
 [[nodiscard]] int samplesIn(double seconds)
 {
     return static_cast<int>(std::lround(seconds * sampleRate));
+}
+
+// White noise whose level falls by 60 dB every `rt60` seconds, starting
+// after `silentSeconds` of silence: a reverb tail with a known answer.
+[[nodiscard]] juce::AudioBuffer<float> decayingNoise(double rt60, double seconds,
+                                                     double silentSeconds = 0.0)
+{
+    auto buffer = costalejana::render::whiteNoise(sampleRate, seconds, 7);
+    const auto silent = samplesIn(silentSeconds);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+    {
+        const auto time = static_cast<double>(sample - silent) / sampleRate;
+        const auto gain = sample < silent ? 0.0 : std::pow(10.0, -3.0 * time / rt60);
+        buffer.setSample(0, sample, buffer.getSample(0, sample) * static_cast<float>(gain));
+    }
+    return buffer;
+}
+
+// Two channels: `a` in the first, `b` in the second.
+[[nodiscard]] juce::AudioBuffer<float> pair(const juce::AudioBuffer<float>& a,
+                                            const juce::AudioBuffer<float>& b)
+{
+    juce::AudioBuffer<float> buffer(2, a.getNumSamples());
+    buffer.copyFrom(0, 0, a, 0, 0, a.getNumSamples());
+    buffer.copyFrom(1, 0, b, 0, 0, b.getNumSamples());
+    return buffer;
 }
 
 } // namespace
@@ -132,4 +160,99 @@ TEST_CASE("Mean: NaN or Inf measures +infinity", "[unit][render]")
 
     CHECK(std::isinf(value));
     CHECK(value > 0.0f);
+}
+
+TEST_CASE("RT60: a noise tail with a known decay measures that decay", "[unit][render]")
+{
+    const auto rt60 = GENERATE(0.5, 2.0, 6.0);
+    INFO("RT60 " << rt60 << " s");
+
+    // 1.5 x RT60 falls by 90 dB, well past the end of the fit at -35 dB.
+    const auto tail = decayingNoise(rt60, 1.5 * rt60);
+
+    CHECK_THAT(rt60Seconds(tail, 0, sampleRate), WithinRel(rt60, 0.02));
+}
+
+TEST_CASE("RT60: silence before the tail does not change the measurement", "[unit][render]")
+{
+    const auto tail = decayingNoise(1.0, 2.0, 0.3);
+
+    CHECK_THAT(rt60Seconds(tail, 0, sampleRate), WithinRel(1.0, 0.02));
+}
+
+TEST_CASE("RT60: a silent channel is rejected", "[unit][render]")
+{
+    CHECK_THROWS_AS(rt60Seconds(constant(1.0, 0.0f), 0, sampleRate), std::invalid_argument);
+}
+
+TEST_CASE("RT60: a render that ends before one RT60 is rejected", "[unit][render]")
+{
+    // Cut at half its RT60, the tail has fallen only 30 dB.
+    CHECK_THROWS_AS(rt60Seconds(decayingNoise(2.0, 1.0), 0, sampleRate), std::invalid_argument);
+}
+
+TEST_CASE("RT60: a channel with NaN or Inf is rejected", "[unit][render]")
+{
+    const auto bad =
+        GENERATE(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity());
+    INFO("bad sample " << bad);
+    auto tail = decayingNoise(0.5, 1.0);
+    tail.setSample(0, 100, bad);
+
+    CHECK_THROWS_AS(rt60Seconds(tail, 0, sampleRate), std::invalid_argument);
+}
+
+TEST_CASE("Correlation: identical channels measure 1, inverted ones -1", "[unit][render]")
+{
+    const auto noise = costalejana::render::whiteNoise(sampleRate, 1.0, 3);
+    auto inverted = noise;
+    inverted.applyGain(-1.0f);
+
+    CHECK_THAT(correlation(pair(noise, noise), 0, 1), WithinAbs(1.0, 1e-6));
+    CHECK_THAT(correlation(pair(noise, inverted), 0, 1), WithinAbs(-1.0, 1e-6));
+}
+
+TEST_CASE("Correlation: unrelated noises measure near 0", "[unit][render]")
+{
+    const auto first = costalejana::render::whiteNoise(sampleRate, 1.0, 3);
+    const auto second = costalejana::render::whiteNoise(sampleRate, 1.0, 4);
+
+    // For 48000 independent samples the coefficient spreads by about
+    // 1/sqrt(48000) = 0.005.
+    CHECK_THAT(correlation(pair(first, second), 0, 1), WithinAbs(0.0, 0.02));
+}
+
+TEST_CASE("Correlation: a level difference or DC offset does not change it", "[unit][render]")
+{
+    const auto noise = costalejana::render::whiteNoise(sampleRate, 1.0, 3);
+    auto scaledAndShifted = noise;
+    scaledAndShifted.applyGain(0.25f);
+    for (int sample = 0; sample < scaledAndShifted.getNumSamples(); ++sample)
+    {
+        scaledAndShifted.addSample(0, sample, 0.5f);
+    }
+
+    CHECK_THAT(correlation(pair(noise, scaledAndShifted), 0, 1), WithinAbs(1.0, 1e-5));
+}
+
+TEST_CASE("Correlation: NaN or Inf measures +infinity", "[unit][render]")
+{
+    const auto bad =
+        GENERATE(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity());
+    INFO("bad sample " << bad);
+    const auto noise = costalejana::render::whiteNoise(sampleRate, 1.0, 3);
+    auto broken = noise;
+    broken.setSample(0, 100, bad);
+
+    const auto value = correlation(pair(noise, broken), 0, 1);
+
+    CHECK(std::isinf(value));
+    CHECK(value > 0.0f);
+}
+
+TEST_CASE("Correlation: a constant channel is rejected", "[unit][render]")
+{
+    const auto noise = costalejana::render::whiteNoise(sampleRate, 1.0, 3);
+
+    CHECK_THROWS_AS(correlation(pair(noise, constant(1.0, 0.5f)), 0, 1), std::invalid_argument);
 }

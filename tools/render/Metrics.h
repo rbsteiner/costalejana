@@ -34,6 +34,24 @@ namespace costalejana::render
 // Mean of one channel (DC offset, S6). NaN or Inf gives +infinity, as above.
 [[nodiscard]] float mean(const juce::AudioBuffer<float>& buffer, int channel);
 
+// Reverb decay time (RT60) of one channel, in seconds, by Schroeder backward
+// integration (SPEC 4.3): the energy left after each sample (the sum of the
+// squares from there to the end) is a smooth decay curve, even for noisy
+// tails. A straight line is fitted to it in dB between -5 and -35 dB below
+// its start, and extrapolated to -60 dB. The channel should hold the tail
+// from its onset. The curve bends down near the end of a cut render, so the
+// render must last at least one measured RT60 after the -5 dB point. Throws
+// std::invalid_argument if the channel holds NaN or Inf, is silent, or ends
+// too soon, so a broken render can never pass a bound.
+[[nodiscard]] float rt60Seconds(const juce::AudioBuffer<float>& buffer, int channel,
+                                double sampleRate);
+
+// Pearson correlation coefficient between two channels (B9): 1 for identical
+// signals, -1 for inverted ones, near 0 for unrelated ones. NaN or Inf in
+// either channel gives +infinity, as above. Throws std::invalid_argument if a
+// channel is constant: the coefficient is undefined there.
+[[nodiscard]] float correlation(const juce::AudioBuffer<float>& buffer, int channelA, int channelB);
+
 // Click detector settings (SPEC 4.3). The defaults are the indicative values
 // of the SPEC.
 struct ClickDetectorSettings

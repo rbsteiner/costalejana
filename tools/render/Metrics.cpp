@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <span>
@@ -196,6 +197,104 @@ std::vector<int> findClicks(const juce::AudioBuffer<float>& buffer, int channel,
         }
     }
     return clicks;
+}
+
+float rt60Seconds(const juce::AudioBuffer<float>& buffer, int channel, double sampleRate)
+{
+    constexpr double fitStartDb = -5.0;
+    constexpr double fitEndDb = -35.0;
+
+    // Energy left from each sample to the end, built backwards.
+    const auto numSamples = static_cast<std::size_t>(buffer.getNumSamples());
+    std::vector<double> energyLeft(numSamples + 1, 0.0);
+    for (auto sample = numSamples; sample-- > 0;)
+    {
+        const auto value = static_cast<double>(buffer.getSample(channel, static_cast<int>(sample)));
+        if (!std::isfinite(value))
+        {
+            throw std::invalid_argument("RT60: the channel holds NaN or Inf");
+        }
+        energyLeft[sample] = energyLeft[sample + 1] + (value * value);
+    }
+    const auto totalEnergy = energyLeft.front();
+    if (totalEnergy <= 0.0)
+    {
+        throw std::invalid_argument("RT60: the channel is silent");
+    }
+
+    // Least-squares line through (time, level in dB) over the fit range.
+    double count = 0.0;
+    double sumTime = 0.0;
+    double sumLevel = 0.0;
+    double sumTimeSquared = 0.0;
+    double sumTimeLevel = 0.0;
+    std::size_t fitStart = numSamples;
+    for (std::size_t sample = 0; sample < numSamples; ++sample)
+    {
+        const auto levelDb = 10.0 * std::log10(energyLeft[sample] / totalEnergy);
+        if (levelDb < fitEndDb)
+        {
+            break;
+        }
+        if (levelDb <= fitStartDb)
+        {
+            fitStart = std::min(fitStart, sample);
+            const auto time = static_cast<double>(sample) / sampleRate;
+            count += 1.0;
+            sumTime += time;
+            sumLevel += levelDb;
+            sumTimeSquared += time * time;
+            sumTimeLevel += time * levelDb;
+        }
+    }
+    if (count < 2.0)
+    {
+        throw std::invalid_argument("RT60: too few samples in the fit range");
+    }
+
+    const auto slopeDbPerSecond = ((count * sumTimeLevel) - (sumTime * sumLevel)) /
+                                  ((count * sumTimeSquared) - (sumTime * sumTime));
+    const auto rt60 = -60.0 / slopeDbPerSecond;
+
+    // The curve always falls to nothing at the end of the render, so it
+    // cannot tell a finished tail from a cut one. The render must instead
+    // last one measured RT60 after the fit starts: the tail has then fallen
+    // about 60 dB, and the energy cut off is too small to bend the fit.
+    const auto secondsAfterFitStart = static_cast<double>(numSamples - fitStart) / sampleRate;
+    if (!(secondsAfterFitStart >= rt60))
+    {
+        throw std::invalid_argument("RT60: the render ends before one RT60; render longer");
+    }
+    return static_cast<float>(rt60);
+}
+
+float correlation(const juce::AudioBuffer<float>& buffer, int channelA, int channelB)
+{
+    const auto numSamples = buffer.getNumSamples();
+    const auto a = sumsOf(buffer, channelA, 0, numSamples);
+    const auto b = sumsOf(buffer, channelB, 0, numSamples);
+    if (!std::isfinite(a.squares) || !std::isfinite(b.squares))
+    {
+        return std::numeric_limits<float>::infinity();
+    }
+
+    double sumProducts = 0.0;
+    for (int sample = 0; sample < numSamples; ++sample)
+    {
+        sumProducts += static_cast<double>(buffer.getSample(channelA, sample)) *
+                       static_cast<double>(buffer.getSample(channelB, sample));
+    }
+
+    // Covariance and variances, each scaled by the sample count (it cancels).
+    const auto count = static_cast<double>(numSamples);
+    const auto covariance = sumProducts - (a.values * b.values / count);
+    const auto varianceA = a.squares - (a.values * a.values / count);
+    const auto varianceB = b.squares - (b.values * b.values / count);
+    if (varianceA <= 0.0 || varianceB <= 0.0)
+    {
+        throw std::invalid_argument("correlation: a channel is constant");
+    }
+    return static_cast<float>(covariance / std::sqrt(varianceA * varianceB));
 }
 
 } // namespace costalejana::render
