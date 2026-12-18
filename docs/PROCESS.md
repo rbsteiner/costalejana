@@ -196,7 +196,7 @@
 
 ### Pending
 - Listening check (author, in Live): the pitch glide while moving Space (slow `int_size` smoothing), accepted as a chosen aberration.
-- SPEC 1.3 wording for the line lengths and pre-diffusion delays: proposed to the author on 2026-12-18, awaiting approval. Draft:
+- SPEC 1.3 wording for the line lengths and pre-diffusion delays: proposed to the author on 2026-12-18. Done 2026-12-18: approved as drafted and applied to SPEC 1.3. Exact texts:
   - Pre-diffusion, first bullet: `- A chain of 4 allpass filters with fixed delays of 1.4792, 2.2708, 3.3958 and 4.8542 ms (*indicative*). At 48 kHz these are 71, 109, 163 and 233 samples, distinct primes; at other rates the ratios hold. The delays do not scale with Space.`
   - FDN tank, first bullet: `- 8 delay lines whose lengths at size 1 are 99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708 and 300.0208 ms (*indicative*): log-spaced from 100 to 300 ms, each a prime number of samples at 48 kHz (4799 to 14401). "Mutually prime" cannot hold literally once lengths scale with Space and change with the sample rate; scaling keeps the ratios, which is what avoids common periodicities. Lengths are converted to samples at the current sample rate.`
   - FDN tank, delay lengths bullet: `- Delay lengths scale with int_size (Space): at size 0.15 they span about 15 to 45 ms. int_size has its own slow smoother (1 s, *indicative*) so a Space move glides the pitch gently instead of reading backwards (an accepted chosen aberration).`
