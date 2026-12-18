@@ -158,3 +158,38 @@
 - Agent mistakes: see "Agent mistakes" in the running notes (mutation restore, lost block 3 plan, untested assumption about Mix, smoother checked only on single jumps, mutation runs on failing tests, an overwritten plan bullet).
 - Changes made because of them: plans and decisions live in the repo as soon as approved; sessions end with a list pointing to where each decision lives; the mutation script restores with a rebuild and refuses to run on a failing original.
 - Review findings (code and security reviewers, 2026-12-15): fixed: smoother lag under automation, NaN poisoning the loop, tail length, processBlock before prepareToPlay, fewer than two channels, non-positive RT60 in the table, the S5 timing caveat. Not fixed, by decision: absurd sample rates, `mean()` on an empty buffer.
+
+## Slice 2: pre-diffusion + FDN tank (running notes)
+
+### Plan decisions (author, 2026-12-18)
+- Space now drives the FDN line lengths (`int_size`, 0.15 to 1). A 30 ms ramp on a length change would move the read position backwards (reversed audio, about -1.8x pitch) or forwards at almost four times the speed. `int_size` gets its own slow smoother (1 s, *indicative*), so the read speed never strays more than about 10 % (about 1.5 semitones on the worst jump). Decay, diffusion and modulation depth keep the 30 ms Hermite ramp: Space is smoothed and the curves are evaluated per sample. The pitch glide while moving Space is an accepted "chosen aberration" and a listening check.
+- Interpolated delay reads are linear: a weighted mean never amplifies, so the loop cannot run away through the interpolator (at Space 1 the gain per trip is about 0.99 and the saturation safety net arrives only in slice 4). It dulls the highs depending on the fractional delay; the ear decides whether that matters. Cubic was rejected for now: its gain was not proven to stay at or below 1.
+- Line lengths: "mutually prime" cannot hold literally once lengths scale with Space and change with the sample rate. The intent is kept: 8 lengths in ms that are distinct primes in samples at 48 kHz and size 1, spread between about 100 and 300 ms (about 15 to 45 ms at size 0.15). Scaling keeps the ratios, which is what avoids common periodicities. Pre-diffusion delays are fixed (they do not scale with Space), a few ms, also primes in samples at 48 kHz. The agent sends the exact numbers and the SPEC 1.3 wording to the author before committing them.
+- Test conditions the SPEC leaves open:
+  - S4: 2 s of white noise peaking at 0 dBFS, Mix 1, Space 0, 0.5 and 1; the peak after `2 x RT60 + 1 s` from the end of the input is below -100 dBFS (about 121 s of render at Space 1).
+  - B9 (decorrelation): white noise, Mix 1, the five Space anchors, mono and stereo input.
+  - B10 (RT60): Space anchors 0 to 0.75 (Space 1 only has a lower bound in B2).
+  - B2 and B10: an impulse low enough that the wet limiter does not act.
+- Three processor tests become obsolete by design: the first echo at 97 ms, the gain per trip around the loop, and the wet reaching both channels identical (now they must differ, B9). They are replaced by equivalent processor tests in commit 7: wet present, tail following Space, left and right different.
+- The `costalejana-render` executable stays deferred: listening in Live is enough for now.
+
+### Slice 2 plan
+- Block 1, DSP pieces and metrics (the processor does not change), one commit each:
+  1. feat: fractional (linearly interpolated) reads in `DelayLine`, with tests of exact values at whole positions and of continuity.
+  2. test: render metrics RT60 (Schroeder backward integration, line fit between -5 and -35 dB) and inter-channel correlation, with unit tests: synthetic exponentially decaying noise of known RT60, identical signals (correlation 1), independent signals (near 0).
+  3. feat: `Allpass` (Schroeder) and `PreDiffuser` (4 stages), with tests: flat magnitude response at several frequencies, impulse response energy preserved.
+  4. feat: normalised 8x8 Hadamard matrix, with an orthogonality test (energy in equals energy out).
+- Block 2, the tank and its wiring (new session):
+  5. feat: `FdnTank`: 8 lines, Hadamard mixing, gain per line from `loopGainForDecay(length_i, rt60)`, lengths scaled by `int_size`, two stereo outputs from different combinations of the lines. Unit tests of the decay and of the outputs.
+  6. feat: modulation source: seeded smoothed noise on 4 of the 8 lines, depth `int_mod_depth`, fixed rate 0.3 Hz. Tests: deterministic, bounded by the depth, limited slope.
+  7. feat: wiring in the processor: `int_size`, `int_diffusion` and `int_mod_depth` columns in `MacroCurves` (the fixed values of SPEC 2.4 as constants in the same file), `FeedbackDelay` removed, the three obsolete processor tests replaced (decisions above). B1, B6, B8, B11, S1, S2, S3, S5 and S6 stay green.
+- Block 3, criteria:
+  8. test: B2. Mutation: gain per line computed from a fixed length instead of the real one.
+  9. test: B9 decorrelation. Mutation: the same output on left and right.
+  10. test: B10 RT60. Mutation: line lengths fixed in samples instead of ms.
+  11. test: S4. Mutation: loop gain slightly above the one the RT60 asks for.
+  12. docs: slice close.
+
+### Pending
+- Listening check (author, in Live): the pitch glide while moving Space (slow `int_size` smoothing), accepted as a chosen aberration.
+- SPEC 1.3 wording for the line lengths and pre-diffusion delays: the agent sends it to the author before committing.
