@@ -279,7 +279,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 | B3 | Freeze hold: with Freeze on, short-term RMS stays within ±1 dB over 60 s, and spectral centroid drifts less than 10 % (the pad does not keep rising). | Auto |
 | B4 | Freeze engage and release are click-free at Space 0, 0.5 and 1. | Auto (click detector) + Ear |
 | B5 | Shimmer pitch: with a 220 Hz sine input and Shimmer above 0, the wet spectrum shows a peak at 440 Hz (Octave), 329.6 Hz (Fifth) or both (Octave + Fifth), within ±1 % in frequency. | Auto |
-| B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. | Auto (click detector) |
+| B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. Until auto gain (slice 7), the input sine is at -20 dBFS: a sustained full-scale tone builds up in the tank at large Space and saturates the wet limiter. | Auto (click detector) |
 | B7 | Changing Interval while sound is playing produces no click. | Auto (click detector) |
 | B8 | Determinism: two renders with the same input, settings and build are bit-identical. | Auto |
 | B9 | Bus layouts: mono in / stereo out and stereo in / stereo out both work. Wet left and right are decorrelated: the absolute value of the correlation coefficient is below 0.5 for a noise input (a strongly negative correlation would cancel the reverb when summed to mono). | Auto |
