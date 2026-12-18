@@ -641,3 +641,34 @@ TEST_CASE("B9: mono and stereo input give decorrelated wet left and right", "[re
     INFO("correlation " << coefficient);
     CHECK(coefficient < 0.5f);
 }
+
+TEST_CASE("B10: the RT60 at 44.1, 88.2 and 96 kHz is within 10 % of the 48 kHz one", "[render]")
+{
+    // The B5 half of B10 (Shimmer pitch at every rate) arrives with Shimmer,
+    // in slice 3. Space 1 is left out: its RT60 only has a lower bound (B2)
+    // and would need renders of over 90 s at each rate (PROCESS.md, slice 2
+    // plan decisions).
+    const auto space = GENERATE(0.0f, 0.25f, 0.5f, 0.75f);
+    const auto expected =
+        costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, space);
+    const auto seconds = (1.5 * expected) + 1.0;
+
+    const auto reference = impulseTail(sampleRate, seconds, space);
+    requireLimiterIdle(reference);
+
+    const auto rate = GENERATE(44100.0, 88200.0, 96000.0);
+    INFO("space " << space << "; " << rate << " Hz against 48000 Hz; impulse at -20 dBFS, "
+                  << "Shimmer 0, Mix 1, " << seconds << " s");
+    const auto output = impulseTail(rate, seconds, space);
+    requireLimiterIdle(output);
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto referenceRt60 = costalejana::render::rt60Seconds(reference, channel, sampleRate);
+        const auto rt60 = costalejana::render::rt60Seconds(output, channel, rate);
+        INFO("channel " << channel << ": RT60 " << rt60 << " s, at 48 kHz " << referenceRt60
+                        << " s");
+        CHECK(rt60 >= 0.9f * referenceRt60);
+        CHECK(rt60 <= 1.1f * referenceRt60);
+    }
+}
