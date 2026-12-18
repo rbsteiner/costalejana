@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Blocks the commit when scripts/lint.sh fails. A lint failure slipped into
+# two commits of slice 2 (PROCESS.md); a rule was not enough. Lint only: the
+# test suite is too slow for every commit and stays a manual step.
+#
+# Enable once per clone: git config core.hooksPath .githooks
+#
+# Lint checks the working tree, not the staged content: a file staged broken
+# and fixed only in the working tree passes. Accepted (PROCESS.md, slice 2).
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+
+# Docs-only commits skip lint: nothing it checks has changed. The list is
+# captured first: piping git into `grep -q` could kill git with SIGPIPE when
+# grep stops at its first match, and pipefail would then read that as "no
+# match" and skip lint.
+staged="$(git diff --cached --name-only)"
+lint_inputs='^(src|tests|tools)/.*\.(cpp|h)$|(^|/)\.clang-(tidy|format)$|CMakeLists\.txt$|\.cmake$|^CMake(User)?Presets\.json$|^scripts/lint\.sh$|^\.githooks/'
+if ! grep -qE "$lint_inputs" <<<"$staged"; then
+    exit 0
+fi
+
+if ! "$repo_root/scripts/lint.sh"; then
+    echo "pre-commit: lint failed, commit blocked" >&2
+    exit 1
+fi
