@@ -30,6 +30,7 @@ Source of truth, in this order:
 5. **Close the slice.** Run the full test suite, report results against the slice's acceptance criteria, list what must be checked by ear, and draft a `docs/PROCESS.md` entry for any significant mistake.
 6. **End the session.** Before ending a session, list every decision, plan item and pending question from the session, and for each one point to the file and section in the repo where it lives. Anything that isn't in the repo gets committed before the session ends. Never answer 'nothing will be lost' without that list.
 7. **One block per session.** A session covers one block of commits at most. When a block is done, run the end-of-session list, tell the author to start a new session, and do not start the next block in the same session, even if asked. Review fixes go in their own session.
+8. **Mirror messages to a file.** Whenever you stop for a decision or finish a step, also write your full message to build/notes/latest.md, overwriting it. build/ is ignored by git.
 
 ## Technical rules
 
