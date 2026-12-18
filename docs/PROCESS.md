@@ -198,6 +198,7 @@
   2. test: render metrics RT60 (Schroeder backward integration, line fit between -5 and -35 dB) and inter-channel correlation, with unit tests: synthetic exponentially decaying noise of known RT60, identical signals (correlation 1), independent signals (near 0).
   3. feat: `Allpass` (Schroeder) and `PreDiffuser` (4 stages), with tests: flat magnitude response at several frequencies, impulse response energy preserved.
   4. feat: normalised 8x8 Hadamard matrix, with an orthogonality test (energy in equals energy out).
+- Block 2: done 2026-12-18 (ee7a816..4ef5dd4), with the pre-commit hook added on the way (f479210, 0e0b634, 093637e). Commit 6 was split in two (the modulation source, then the tank using it).
 - Block 2, the tank and its wiring (new session):
   5. feat: `FdnTank`: 8 lines, Hadamard mixing, gain per line from `loopGainForDecay(length_i, rt60)`, lengths scaled by `int_size`, two stereo outputs from different combinations of the lines. Unit tests of the decay and of the outputs.
   6. feat: modulation source: seeded smoothed noise on 4 of the 8 lines, depth `int_mod_depth`, fixed rate 0.3 Hz. Tests: deterministic, bounded by the depth, limited slope.
@@ -218,6 +219,7 @@
 - Risk for block 3: the high-frequency loss of linear interpolation shortens the full-band RT60 (up to about 9 % in the FdnTank unit test, within B2's +-20 %). It depends on frequency relative to the sample rate, so B10 (RT60 within +-10 % across 44.1 to 96 kHz) may not hold. The B10 test will tell; if it fails, revisit the interpolation or how B10 measures, with the author.
 - Listening check (author, in Live): until auto gain (slice 7), loud sustained input at large Space builds up in the tank and saturates the wet limiter. If it bothers the author, auto gain is pulled forward.
 - Listening check (author, in Live): the pitch glide of the 1 s `int_size` smoother reaches about -8 semitones on the longest line on a 0 to 1 Space jump. The author decides 1 s versus 4 s (about -2 semitones) by ear.
+- SPEC 1.3 says the int_size smoother makes "a Space move glide the pitch gently". At about -8 semitones on a 0 to 1 jump that is not accurate. Once the author picks 1 s or 4 s by ear, the agent proposes the exact SPEC wording.
 - `FdnTank` recomputes its 8 loop gains every sample (8 `pow` calls). Revisit when P1 (CPU) is measured.
 - SPEC 1.3 wording for the line lengths and pre-diffusion delays: proposed to the author on 2026-12-18. Done 2026-12-18: approved as drafted and applied to SPEC 1.3. Exact texts:
   - Pre-diffusion, first bullet: `- A chain of 4 allpass filters with fixed delays of 1.4792, 2.2708, 3.3958 and 4.8542 ms (*indicative*). At 48 kHz these are 71, 109, 163 and 233 samples, distinct primes; at other rates the ratios hold. The delays do not scale with Space.`
