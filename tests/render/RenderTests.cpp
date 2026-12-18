@@ -616,3 +616,28 @@ TEST_CASE("B2: at Space 1 the measured RT60 is at least 30 s", "[render]")
         CHECK(rt60 >= 30.0f);
     }
 }
+
+TEST_CASE("B9: mono and stereo input give decorrelated wet left and right", "[render]")
+{
+    const auto space = GENERATE(0.0f, 0.25f, 0.5f, 0.75f, 1.0f);
+    const auto stereoInput = GENERATE(false, true);
+    // Stereo input carries the same noise in both channels, as Live feeds a
+    // mono source on a stereo track: the hardest case, since nothing in the
+    // input itself tells left from right.
+    INFO("space " << space << "; " << (stereoInput ? "stereo" : "mono") << " white noise, seed "
+                  << noiseSeed << ", 3 s; Mix 1; blocks of 512");
+
+    const auto mono = costalejana::render::whiteNoise(sampleRate, 3.0, noiseSeed);
+    const auto output = renderThroughProcessor(
+        stereoInput ? toStereo(mono) : mono,
+        {
+            .sampleRate = sampleRate,
+            .blockSizes = BlockSizes::fixed(512),
+            .parameters = {{.id = "mix", .value = 1.0f}, {.id = "space", .value = space}},
+            .changes = {},
+        });
+
+    const auto coefficient = costalejana::render::correlation(output, 0, 1);
+    INFO("correlation " << coefficient);
+    CHECK(coefficient < 0.5f);
+}
