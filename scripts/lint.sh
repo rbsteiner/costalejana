@@ -54,10 +54,15 @@ echo "lint: clang-format on ${#sources[@]} files"
 "$llvm_bin/clang-format" --dry-run --Werror "${sources[@]}"
 
 # Headers are checked through the translation units that include them
-# (HeaderFilterRegex in .clang-tidy).
+# (HeaderFilterRegex in .clang-tidy). One clang-tidy per file, as many at a
+# time as there are cores: on one core it took over a minute, too slow for
+# the pre-commit hook. xargs exits non-zero if any file fails. Findings of
+# files checked at the same time may interleave in the output.
 if [[ ${#translation_units[@]} -gt 0 ]]; then
     echo "lint: clang-tidy on ${#translation_units[@]} translation units"
-    "$llvm_bin/clang-tidy" -p "$build_dir" --quiet "${translation_units[@]}"
+    printf '%s\0' "${translation_units[@]}" |
+        xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -n 1 \
+            "$llvm_bin/clang-tidy" -p "$build_dir" --quiet
 fi
 
 echo "lint: OK"
