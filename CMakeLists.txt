@@ -66,6 +66,7 @@ target_sources(Costalejana
     PRIVATE
         src/dsp/Allpass.cpp
         src/dsp/DelayLine.cpp
+        src/dsp/FdnTank.cpp
         src/dsp/FeedbackDelay.cpp
         src/dsp/PreDiffuser.cpp
         src/plugin/MacroCurves.cpp
