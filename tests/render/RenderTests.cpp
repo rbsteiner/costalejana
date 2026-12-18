@@ -674,3 +674,47 @@ TEST_CASE("B10: the RT60 at 44.1, 88.2 and 96 kHz is within 10 % of the 48 kHz o
         CHECK(rt60 <= 1.1f * referenceRt60);
     }
 }
+
+TEST_CASE("S4: after the input stops the output falls below -100 dBFS within 2 x RT60 + 1 s",
+          "[render]")
+{
+    // Freeze arrives in slice 6; until then it is off by default.
+    const auto space = GENERATE(0.0f, 0.5f, 1.0f);
+    // The RT60 of the current setting is the Space curve's int_decay
+    // (SPEC 2.4), the value S4 is written against.
+    const auto rt60 = costalejana::macro::evaluate(costalejana::macro::spaceToDecaySeconds, space);
+    constexpr double inputSeconds = 2.0;
+    const auto deadlineSeconds = inputSeconds + (2.0 * rt60) + 1.0;
+    // One more second after the deadline, so the check covers a stretch of
+    // tail and not a single sample.
+    const auto seconds = deadlineSeconds + 1.0;
+    INFO("space " << space << ", int_decay " << rt60 << " s; 2 s of white noise peaking at "
+                  << "0 dBFS, then silence; Freeze off, Mix 1; checked from " << deadlineSeconds
+                  << " s to " << seconds << " s");
+
+    auto input = costalejana::render::whiteNoise(sampleRate, seconds, noiseSeed);
+    const auto inputSamples = static_cast<int>(std::lround(inputSeconds * sampleRate));
+    input.clear(inputSamples, input.getNumSamples() - inputSamples);
+
+    const auto output = renderThroughProcessor(input, {
+                                                          .sampleRate = sampleRate,
+                                                          .blockSizes = BlockSizes::fixed(512),
+                                                          .parameters =
+                                                              {
+                                                                  {.id = "space", .value = space},
+                                                                  {.id = "freeze", .value = 0.0f},
+                                                                  {.id = "mix", .value = 1.0f},
+                                                              },
+                                                          .changes = {},
+                                                      });
+
+    const auto deadline = static_cast<int>(std::lround(deadlineSeconds * sampleRate));
+    const auto ceiling = juce::Decibels::decibelsToGain(-100.0f, -200.0f);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto peak = output.getMagnitude(channel, deadline, output.getNumSamples() - deadline);
+        INFO("channel " << channel << ": peak " << juce::Decibels::gainToDecibels(peak, -400.0f)
+                        << " dBFS");
+        CHECK(peak < ceiling);
+    }
+}
