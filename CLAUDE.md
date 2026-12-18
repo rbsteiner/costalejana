@@ -25,7 +25,7 @@ Source of truth, in this order:
 
 1. **One slice per session.** Work only on the slice requested (SPEC 4.9).
 2. **Plan first.** Present the plan (files, approach, criteria covered, open questions) and wait for approval before writing code. As soon as a slice plan is approved, commit it to the repo (the slice's "plan" section in `docs/PROCESS.md`). A plan never lives only in the conversation or in memory.
-3. **Implement in small commits.** Conventional commit messages: `feat:`, `fix:`, `test:`, `docs:`, `build:`, `refactor:`, `ci:`. Before every commit, run the build, scripts/lint.sh and the tests that exist at that point, and report the result in one line. Never commit on a known failure.
+3. **Implement in small commits.** Conventional commit messages: `feat:`, `fix:`, `test:`, `docs:`, `build:`, `refactor:`, `ci:`. Before every commit, run the build, scripts/lint.sh and the tests that exist at that point, and report the result in one line. Never commit on a known failure. Never bypass the pre-commit hook (`--no-verify`).
 4. **Review before declaring done.** Once per slice, run the `code-reviewer` and `security-reviewer` subagents (`.claude/agents/`) on the slice diff. Fix or explicitly report every finding. Run `security-reviewer` before committing a change that modifies `.github/`; adds or changes a script in `scripts/`; adds, removes or updates a dependency or anything downloaded; changes compiler or linker flags or injects libraries; or writes or installs anything outside the repository. Adding or removing project source files in existing CMake lists does not require it. Everything else is reviewed at slice close.
 5. **Close the slice.** Run the full test suite, report results against the slice's acceptance criteria, list what must be checked by ear, and draft a `docs/PROCESS.md` entry for any significant mistake.
 6. **End the session.** Before ending a session, list every decision, plan item and pending question from the session, and for each one point to the file and section in the repo where it lives. Anything that isn't in the repo gets committed before the session ends. Never answer 'nothing will be lost' without that list.
@@ -93,6 +93,7 @@ Inside `processBlock` and everything it calls:
 Filled in during slice 0:
 
 - Configure and build: `cmake --preset debug && cmake --build --preset debug`
+- Enable the versioned git hooks once per clone: `git config core.hooksPath .githooks`
 - Run all tests: `scripts/test.sh`
 - Run pluginval: `scripts/pluginval.sh [preset]` (default `debug`; build the preset first)
 - Prove tests by mutation: `scripts/mutate.py MUTATIONS_JSON TEST_SPEC [--preset NAME]` (mutated files must be committed first; see the script header)
