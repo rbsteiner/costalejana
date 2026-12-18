@@ -198,6 +198,7 @@
 
 ### Agent mistakes
 - The metrics commit was made with clang-tidy failing: the command chained the commit on the test script only, and the lint failure scrolled past. Detected by the agent in the same output; fixed and amended before any push. Lesson: chain the commit on lint and tests together (`lint && test && commit`), never on the last command alone.
+- Repeated in block 2 (FdnTank commit): the chain was `lint.sh | tail && test.sh | tail && commit`, and a pipe returns the exit status of `tail`, so the lint failure (format, two missing trailing commas, a constant-seeded `std::mt19937`) did not stop the commit. Detected by the agent in the same output; fixed and amended before any push. Lesson: run the chain under `set -o pipefail`, or do not pipe the gating commands.
 
 ### Pending
 - Listening check (author, in Live): the pitch glide while moving Space (slow `int_size` smoothing), accepted as a chosen aberration.
