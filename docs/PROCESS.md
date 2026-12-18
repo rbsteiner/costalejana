@@ -172,6 +172,11 @@
   - B2 and B10: an impulse low enough that the wet limiter does not act.
 - Three processor tests become obsolete by design: the first echo at 97 ms, the gain per trip around the loop, and the wet reaching both channels identical (now they must differ, B9). They are replaced by equivalent processor tests in commit 7: wet present, tail following Space, left and right different.
 - The `costalejana-render` executable stays deferred: listening in Live is enough for now.
+- `FdnTank` design (approved 2026-12-18, block 2):
+  - Sibling DSP components (`PreDiffuser`, `FdnTank`) get their delay times in samples from the caller. The processor owns the SPEC 1.3 constants in ms and converts them with the current sample rate, in one place. Tests can use short delays of their own (the pre-diffusion tests already use 23 to 61 samples). `FdnTank` also gets the sample rate, only because decay is set as RT60 in seconds (SPEC 2.3).
+  - Per sample: `process(input, size, rt60Seconds)` returns left and right. Line lengths are `fullSizeLength_i * size`, fractional, read with linear interpolation.
+  - Loop: read the 8 lines (`r_i`); the outputs come from `r_i`; feedback `f = Hadamard(g_i * r_i)`; each line is written `input / sqrt(8) + f_i`. `g_i = loopGainForDecay(length_i, rt60)`, recomputed every sample because size glides.
+  - Outputs: left uses Hadamard row 1 (`+-+-+-+-`), right row 2 (`++--++--`), both divided by sqrt(8). They are orthogonal to each other and to the input vector (row 0): decorrelated taps. The wet level drops compared with slice 1 until auto gain arrives.
 
 ### Slice 2 plan
 - Block 1: done (e1ffc26..81a7c50). The RT60 guard changed from the plan: a Schroeder curve always falls to nothing at the end of a cut render, so "never falls 35 dB" could never trigger; the render must instead last one measured RT60 after the fit starts.
@@ -196,6 +201,7 @@
 
 ### Pending
 - Listening check (author, in Live): the pitch glide while moving Space (slow `int_size` smoothing), accepted as a chosen aberration.
+- `FdnTank` recomputes its 8 loop gains every sample (8 `pow` calls). Revisit when P1 (CPU) is measured.
 - SPEC 1.3 wording for the line lengths and pre-diffusion delays: proposed to the author on 2026-12-18. Done 2026-12-18: approved as drafted and applied to SPEC 1.3. Exact texts:
   - Pre-diffusion, first bullet: `- A chain of 4 allpass filters with fixed delays of 1.4792, 2.2708, 3.3958 and 4.8542 ms (*indicative*). At 48 kHz these are 71, 109, 163 and 233 samples, distinct primes; at other rates the ratios hold. The delays do not scale with Space.`
   - FDN tank, first bullet: `- 8 delay lines whose lengths at size 1 are 99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708 and 300.0208 ms (*indicative*): log-spaced from 100 to 300 ms, each a prime number of samples at 48 kHz (4799 to 14401). "Mutually prime" cannot hold literally once lengths scale with Space and change with the sample rate; scaling keeps the ratios, which is what avoids common periodicities. Lengths are converted to samples at the current sample rate.`
