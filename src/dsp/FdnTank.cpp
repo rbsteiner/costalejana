@@ -5,6 +5,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 
 namespace costalejana::dsp
@@ -23,22 +24,37 @@ constexpr float unitScale = 1.0f / (2.0f * std::numbers::sqrt2_v<float>);
 constexpr std::array<float, FdnTank::lineCount> leftSigns{1, -1, 1, -1, 1, -1, 1, -1};
 constexpr std::array<float, FdnTank::lineCount> rightSigns{1, 1, -1, -1, 1, 1, -1, -1};
 
+// Any distinct non-zero values: they only need to differ, so that the four
+// modulated lines wander independently.
+constexpr std::array<std::uint32_t, FdnTank::lineCount / 2> modulationSeeds{
+    0x9E3779B9U,
+    0x7F4A7C15U,
+    0xBB67AE85U,
+    0x3C6EF372U,
+};
+
 } // namespace
 
 void FdnTank::prepare(const std::array<float, lineCount>& fullSizeLengthsSamples,
-                      double newSampleRate)
+                      double newSampleRate, float maximumModulationSamples, float modulationRateHz)
 {
-    assert(newSampleRate > 0.0);
+    assert(newSampleRate > 0.0 && maximumModulationSamples >= 0.0f);
     for (std::size_t line = 0; line < lineCount; ++line)
     {
         const auto length = fullSizeLengthsSamples[line];
-        assert(length * minimumSize >= 1.0f);
+        assert((length * minimumSize) - maximumModulationSamples >= 1.0f);
         // One sample beyond the longest delay: an interpolated read needs
         // the sample after the whole part.
-        lines[line].prepare(static_cast<std::size_t>(std::ceil(length)) + 1);
+        const auto longest = length + maximumModulationSamples;
+        lines[line].prepare(static_cast<std::size_t>(std::ceil(longest)) + 1);
+    }
+    for (std::size_t index = 0; index < modulators.size(); ++index)
+    {
+        modulators[index].prepare(newSampleRate, modulationRateHz, modulationSeeds[index]);
     }
     fullSizeLengths = fullSizeLengthsSamples;
     sampleRate = static_cast<float>(newSampleRate);
+    maximumModulation = maximumModulationSamples;
 }
 
 void FdnTank::reset() noexcept
@@ -47,6 +63,10 @@ void FdnTank::reset() noexcept
     {
         line.reset();
     }
+    for (auto& modulator : modulators)
+    {
+        modulator.reset();
+    }
 }
 
 bool FdnTank::isPrepared() const noexcept
@@ -54,21 +74,28 @@ bool FdnTank::isPrepared() const noexcept
     return sampleRate > 0.0f;
 }
 
-FdnTank::StereoSample FdnTank::process(float input, float size, float rt60Seconds) noexcept
+FdnTank::StereoSample FdnTank::process(float input, float size, float rt60Seconds,
+                                       float modulationDepthSamples) noexcept
 {
     assert(size >= minimumSize && size <= 1.0f && rt60Seconds > 0.0f);
+    assert(modulationDepthSamples >= 0.0f && modulationDepthSamples <= maximumModulation);
     const auto safeInput = std::isfinite(input) ? input : 0.0f;
 
     StereoSample output;
     std::array<float, lineCount> feedback{};
     for (std::size_t line = 0; line < lineCount; ++line)
     {
-        const auto length = fullSizeLengths[line] * size;
+        auto length = fullSizeLengths[line] * size;
+        if (line % 2 == 1)
+        {
+            length += modulationDepthSamples * modulators[line / 2].next();
+        }
         const auto delayed = lines[line].readInterpolated(length);
         output.left += leftSigns[line] * delayed;
         output.right += rightSigns[line] * delayed;
-        // Recomputed every sample because size glides (PROCESS.md, slice 2
-        // pending: revisit with P1).
+        // From the real, modulated length, so the RT60 stays exact.
+        // Recomputed every sample because the length moves (PROCESS.md,
+        // slice 2 pending: revisit with P1).
         feedback[line] = loopGainForDecay(length / sampleRate, rt60Seconds) * delayed;
     }
 

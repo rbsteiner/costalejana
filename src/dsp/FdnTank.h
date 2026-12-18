@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DelayLine.h"
+#include "ModulationSource.h"
 
 #include <array>
 #include <cstddef>
@@ -15,7 +16,9 @@ namespace costalejana::dsp
 // handful of echoes into a dense tail.
 //
 // Line lengths scale with `size` (Space) and are read with interpolation, so
-// they can glide. The decay is set as RT60: each line gets the gain that
+// they can glide. The odd lines (1, 3, 5, 7) also wander slowly around their
+// length, each driven by its own seeded noise, so the tank does not ring at
+// fixed resonances. The decay is set as RT60: each line gets the gain that
 // makes a signal travelling through it fall by 60 dB in that time, whatever
 // its length.
 //
@@ -35,11 +38,13 @@ public:
         float right = 0.0f;
     };
 
-    // Allocates each line for its length at size 1, in samples (at least
-    // 1 / minimumSize each, so that every size keeps it at 1 sample or more),
-    // and clears the content. `sampleRate` converts lengths to seconds for
-    // the decay.
-    void prepare(const std::array<float, lineCount>& fullSizeLengthsSamples, double sampleRate);
+    // Allocates each line for its length at size 1 plus the deepest
+    // modulation, both in samples, and clears the content. Every line must
+    // stay at least 1 sample long at minimumSize with the deepest modulation.
+    // `sampleRate` converts lengths to seconds for the decay and, with
+    // `modulationRateHz`, sets the speed of the modulation.
+    void prepare(const std::array<float, lineCount>& fullSizeLengthsSamples, double sampleRate,
+                 float maximumModulationSamples, float modulationRateHz);
 
     // Clears the content without allocating.
     void reset() noexcept;
@@ -49,14 +54,20 @@ public:
 
     // One input sample in, the two wet outputs out. `size` lies in
     // [minimumSize, 1] and scales every line length. `rt60Seconds` is
-    // positive. A NaN or infinite input is fed as 0: it would recirculate
-    // for ever.
-    [[nodiscard]] StereoSample process(float input, float size, float rt60Seconds) noexcept;
+    // positive. `modulationDepthSamples` lies in [0, the maximum given to
+    // prepare()]: how far the odd lines may wander from their length, either
+    // way. A NaN or infinite input is fed as 0: it would recirculate for
+    // ever.
+    [[nodiscard]] StereoSample process(float input, float size, float rt60Seconds,
+                                       float modulationDepthSamples) noexcept;
 
 private:
     std::array<DelayLine, lineCount> lines;
+    // One per odd line: modulators[k] drives line 2k + 1.
+    std::array<ModulationSource, lineCount / 2> modulators;
     std::array<float, lineCount> fullSizeLengths{};
     float sampleRate = 0.0f;
+    float maximumModulation = 0.0f;
 };
 
 } // namespace costalejana::dsp

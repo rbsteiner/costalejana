@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <numbers>
 #include <vector>
 
 // FDN tank (SPEC 1.3): echoes arrive after the line lengths scaled by size,
@@ -34,6 +35,11 @@ constexpr std::array<float, FdnTank::lineCount> shortLengths{
     200, 234, 274, 320, 374, 438, 512, 600,
 };
 
+// The fixed modulation rate of the plugin (SPEC 2.4) and the deepest
+// modulation, the top of the int_mod_depth range: 2 ms at 48 kHz.
+constexpr float modulationRate = 0.3f;
+constexpr float deepestModulation = 96.0f;
+
 struct StereoSignal
 {
     std::vector<float> left;
@@ -42,14 +48,14 @@ struct StereoSignal
 
 // Feeds a single 1 followed by silence for `length` samples.
 [[nodiscard]] StereoSignal impulseResponse(FdnTank& tank, std::size_t length, float size,
-                                           float rt60)
+                                           float rt60, float modulationDepth = 0.0f)
 {
     StereoSignal response;
     response.left.reserve(length);
     response.right.reserve(length);
     for (std::size_t sample = 0; sample < length; ++sample)
     {
-        const auto output = tank.process(sample == 0 ? 1.0f : 0.0f, size, rt60);
+        const auto output = tank.process(sample == 0 ? 1.0f : 0.0f, size, rt60, modulationDepth);
         response.left.push_back(output.left);
         response.right.push_back(output.right);
     }
@@ -74,13 +80,36 @@ struct StereoSignal
     return 10.0 * std::log10(energyRatio);
 }
 
+// The signal below about 500 Hz: two one-pole lowpass filters in series.
+// Linear interpolation dulls the highs a little on every trip when a line
+// length is fractional (PROCESS.md, slice 2 decisions), which makes the full
+// band fall faster than the loop gain alone; the lows are not affected, so
+// they show the loop gain.
+[[nodiscard]] std::vector<float> lowBandOf(const std::vector<float>& signal)
+{
+    constexpr double cutoffHz = 500.0;
+    const auto feedback =
+        static_cast<float>(std::exp(-2.0 * std::numbers::pi * cutoffHz / sampleRate));
+    std::vector<float> low;
+    low.reserve(signal.size());
+    float first = 0.0f;
+    float second = 0.0f;
+    for (const auto value : signal)
+    {
+        first = ((1.0f - feedback) * value) + (feedback * first);
+        second = ((1.0f - feedback) * first) + (feedback * second);
+        low.push_back(second);
+    }
+    return low;
+}
+
 } // namespace
 
 TEST_CASE("FDN tank: nothing comes out before the shortest line, scaled by size", "[unit][dsp]")
 {
     const auto size = GENERATE(1.0f, 0.5f);
     FdnTank tank;
-    tank.prepare(shortLengths, sampleRate);
+    tank.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
 
     const auto firstArrival = static_cast<std::size_t>(shortLengths[0] * size);
     const auto response = impulseResponse(tank, firstArrival + 1, size, 1.0f);
@@ -99,7 +128,7 @@ TEST_CASE("FDN tank: nothing comes out before the shortest line, scaled by size"
 TEST_CASE("FDN tank: each line reaches the two outputs with its own signs", "[unit][dsp]")
 {
     FdnTank tank;
-    tank.prepare(shortLengths, sampleRate);
+    tank.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
 
     const auto response =
         impulseResponse(tank, static_cast<std::size_t>(shortLengths[3]) + 1, 1.0f, 1.0f);
@@ -116,33 +145,71 @@ TEST_CASE("FDN tank: each line reaches the two outputs with its own signs", "[un
     REQUIRE_THAT(response.right[line3], WithinULP(-0.125f, 4));
 }
 
-TEST_CASE("FDN tank: the tail falls at the rate the RT60 asks for, at any size", "[unit][dsp]")
+TEST_CASE("FDN tank: the tail falls at the rate the RT60 asks for, at any size and modulation",
+          "[unit][dsp]")
 {
     const auto size = GENERATE(1.0f, 0.4f);
     const auto rt60 = GENERATE(1.0f, 2.0f);
+    const auto modulationDepth = GENERATE(0.0f, deepestModulation);
     FdnTank tank;
-    tank.prepare(specLengths, sampleRate);
+    tank.prepare(specLengths, sampleRate, deepestModulation, modulationRate);
 
-    const auto response =
-        impulseResponse(tank, static_cast<std::size_t>(2.0 * sampleRate), size, rt60);
+    const auto response = impulseResponse(tank, static_cast<std::size_t>(2.0 * sampleRate), size,
+                                          rt60, modulationDepth);
 
     // Every path through the tank takes some time t and is scaled by
-    // 10^(-3 t / rt60): over half an RT60 the tail falls by 30 dB. The
+    // 10^(-3 t / rt60): over half an RT60 the tail falls by 30 dB. Measured
+    // below 500 Hz, where interpolation takes nothing away (lowBandOf). The
     // windows are long enough to hold many echoes, so that the measure
     // reflects the decay and not where single echoes happen to land.
+    const auto low = lowBandOf(response.left);
     constexpr double windowSeconds = 0.2;
     constexpr double earlyStart = 0.4;
     const auto lateStart = earlyStart + (static_cast<double>(rt60) / 2.0);
-    const auto early = energyBetween(response.left, earlyStart, earlyStart + windowSeconds);
-    const auto late = energyBetween(response.left, lateStart, lateStart + windowSeconds);
+    const auto early = energyBetween(low, earlyStart, earlyStart + windowSeconds);
+    const auto late = energyBetween(low, lateStart, lateStart + windowSeconds);
 
     REQUIRE_THAT(decibels(late / early), WithinAbs(-30.0, 3.0));
+}
+
+TEST_CASE("FDN tank: modulation leaves the even lines where they are", "[unit][dsp]")
+{
+    FdnTank tank;
+    tank.prepare(specLengths, sampleRate, deepestModulation, modulationRate);
+
+    // Lines 0 and 2 arrive before anything has come back around the loop
+    // (the earliest return is at twice the shortest line), and the
+    // modulated line 1 stays at least the deepest modulation away from both.
+    const auto line0 = static_cast<std::size_t>(specLengths[0]);
+    const auto line2 = static_cast<std::size_t>(specLengths[2]);
+    const auto response = impulseResponse(tank, line2 + 1, 1.0f, 1.0f, deepestModulation);
+
+    REQUIRE_THAT(response.left[line0], WithinULP(0.125f, 4));
+    REQUIRE_THAT(response.right[line0], WithinULP(0.125f, 4));
+    REQUIRE_THAT(response.left[line2], WithinULP(0.125f, 4));
+    REQUIRE_THAT(response.right[line2], WithinULP(-0.125f, 4));
+}
+
+TEST_CASE("FDN tank: modulation changes the tail", "[unit][dsp]")
+{
+    FdnTank still;
+    FdnTank modulated;
+    still.prepare(specLengths, sampleRate, deepestModulation, modulationRate);
+    modulated.prepare(specLengths, sampleRate, deepestModulation, modulationRate);
+
+    const auto length = static_cast<std::size_t>(2.0 * sampleRate);
+    const auto stillResponse = impulseResponse(still, length, 1.0f, 2.0f, 0.0f);
+    const auto modulatedResponse =
+        impulseResponse(modulated, length, 1.0f, 2.0f, deepestModulation);
+
+    REQUIRE(stillResponse.left != modulatedResponse.left);
+    REQUIRE(stillResponse.right != modulatedResponse.right);
 }
 
 TEST_CASE("FDN tank: the two outputs are different signals", "[unit][dsp]")
 {
     FdnTank tank;
-    tank.prepare(specLengths, sampleRate);
+    tank.prepare(specLengths, sampleRate, deepestModulation, modulationRate);
 
     const auto response = impulseResponse(tank, static_cast<std::size_t>(sampleRate), 1.0f, 2.0f);
 
@@ -158,11 +225,11 @@ TEST_CASE("FDN tank: a NaN or infinite input enters as silence", "[unit][dsp]")
                  -std::numeric_limits<float>::infinity());
     FdnTank poisoned;
     FdnTank clean;
-    poisoned.prepare(shortLengths, sampleRate);
-    clean.prepare(shortLengths, sampleRate);
+    poisoned.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
+    clean.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
 
-    (void)poisoned.process(badInput, 1.0f, 1.0f);
-    (void)clean.process(0.0f, 1.0f, 1.0f);
+    (void)poisoned.process(badInput, 1.0f, 1.0f, 0.0f);
+    (void)clean.process(0.0f, 1.0f, 1.0f, 0.0f);
     // The same impulse afterwards must come out the same from both.
     const auto poisonedResponse = impulseResponse(poisoned, 2000, 1.0f, 1.0f);
     const auto cleanResponse = impulseResponse(clean, 2000, 1.0f, 1.0f);
@@ -174,7 +241,7 @@ TEST_CASE("FDN tank: a NaN or infinite input enters as silence", "[unit][dsp]")
 TEST_CASE("FDN tank: sweeping the size keeps the tail finite and decaying", "[unit][dsp]")
 {
     FdnTank tank;
-    tank.prepare(specLengths, sampleRate);
+    tank.prepare(specLengths, sampleRate, deepestModulation, modulationRate);
     constexpr float rt60 = 0.5f;
 
     // One second of noise while the size sweeps down to the minimum and back
@@ -187,7 +254,8 @@ TEST_CASE("FDN tank: sweeping the size keeps the tail finite and decaying", "[un
         // Written from the minimum up, so that rounding cannot dip below it.
         const auto size = FdnTank::minimumSize +
                           ((1.0f - FdnTank::minimumSize) * std::abs((2.0f * phase) - 1.0f));
-        const auto output = tank.process(noise.getSample(0, static_cast<int>(sample)), size, rt60);
+        const auto output = tank.process(noise.getSample(0, static_cast<int>(sample)), size, rt60,
+                                         deepestModulation);
         REQUIRE(std::isfinite(output.left));
         REQUIRE(std::isfinite(output.right));
     }
@@ -200,7 +268,7 @@ TEST_CASE("FDN tank: sweeping the size keeps the tail finite and decaying", "[un
     tail.reserve(tailLength);
     for (std::size_t sample = 0; sample < tailLength; ++sample)
     {
-        const auto output = tank.process(0.0f, 1.0f, rt60);
+        const auto output = tank.process(0.0f, 1.0f, rt60, deepestModulation);
         REQUIRE(std::isfinite(output.left));
         tail.push_back(output.left);
     }
@@ -213,6 +281,6 @@ TEST_CASE("FDN tank: prepared only after prepare", "[unit][dsp]")
 {
     FdnTank tank;
     REQUIRE_FALSE(tank.isPrepared());
-    tank.prepare(shortLengths, sampleRate);
+    tank.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
     REQUIRE(tank.isPrepared());
 }
