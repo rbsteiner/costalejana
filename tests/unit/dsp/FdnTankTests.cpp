@@ -46,6 +46,15 @@ struct StereoSignal
     std::vector<float> right;
 };
 
+// One sample through the tank with no line processed in between.
+FdnTank::StereoSample processSample(FdnTank& tank, float input, float size, float rt60,
+                                    float modulationDepth)
+{
+    const auto reading = tank.read(size, rt60, modulationDepth);
+    tank.write(input, reading.feedback);
+    return reading.output;
+}
+
 // Feeds a single 1 followed by silence for `length` samples.
 [[nodiscard]] StereoSignal impulseResponse(FdnTank& tank, std::size_t length, float size,
                                            float rt60, float modulationDepth = 0.0f)
@@ -55,7 +64,8 @@ struct StereoSignal
     response.right.reserve(length);
     for (std::size_t sample = 0; sample < length; ++sample)
     {
-        const auto output = tank.process(sample == 0 ? 1.0f : 0.0f, size, rt60, modulationDepth);
+        const auto output =
+            processSample(tank, sample == 0 ? 1.0f : 0.0f, size, rt60, modulationDepth);
         response.left.push_back(output.left);
         response.right.push_back(output.right);
     }
@@ -228,8 +238,8 @@ TEST_CASE("FDN tank: a NaN or infinite input enters as silence", "[unit][dsp]")
     poisoned.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
     clean.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
 
-    (void)poisoned.process(badInput, 1.0f, 1.0f, 0.0f);
-    (void)clean.process(0.0f, 1.0f, 1.0f, 0.0f);
+    (void)processSample(poisoned, badInput, 1.0f, 1.0f, 0.0f);
+    (void)processSample(clean, 0.0f, 1.0f, 1.0f, 0.0f);
     // The same impulse afterwards must come out the same from both.
     const auto poisonedResponse = impulseResponse(poisoned, 2000, 1.0f, 1.0f);
     const auto cleanResponse = impulseResponse(clean, 2000, 1.0f, 1.0f);
@@ -254,8 +264,8 @@ TEST_CASE("FDN tank: sweeping the size keeps the tail finite and decaying", "[un
         // Written from the minimum up, so that rounding cannot dip below it.
         const auto size = FdnTank::minimumSize +
                           ((1.0f - FdnTank::minimumSize) * std::abs((2.0f * phase) - 1.0f));
-        const auto output = tank.process(noise.getSample(0, static_cast<int>(sample)), size, rt60,
-                                         deepestModulation);
+        const auto output = processSample(tank, noise.getSample(0, static_cast<int>(sample)), size,
+                                          rt60, deepestModulation);
         REQUIRE(std::isfinite(output.left));
         REQUIRE(std::isfinite(output.right));
     }
@@ -268,13 +278,69 @@ TEST_CASE("FDN tank: sweeping the size keeps the tail finite and decaying", "[un
     tail.reserve(tailLength);
     for (std::size_t sample = 0; sample < tailLength; ++sample)
     {
-        const auto output = tank.process(0.0f, 1.0f, rt60, deepestModulation);
+        const auto output = processSample(tank, 0.0f, 1.0f, rt60, deepestModulation);
         REQUIRE(std::isfinite(output.left));
         tail.push_back(output.left);
     }
     const auto early = energyBetween(tail, 0.0, 0.1);
     const auto late = energyBetween(tail, 0.9, 1.0);
     REQUIRE(decibels(late / early) < -60.0);
+}
+
+TEST_CASE("FDN tank: the feedback of a line already carries its decay gain", "[unit][dsp]")
+{
+    FdnTank tank;
+    tank.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
+    constexpr float rt60 = 1.0f;
+
+    // The impulse enters line 0 at 1/sqrt(8) and comes back one line length
+    // later, alone: the other lines are longer.
+    tank.write(1.0f, {});
+    const auto length = static_cast<int>(shortLengths[0]);
+    for (int sample = 1; sample < length; ++sample)
+    {
+        tank.write(0.0f, tank.read(1.0f, rt60, 0.0f).feedback);
+    }
+    const auto feedback = tank.read(1.0f, rt60, 0.0f).feedback;
+
+    const auto decayGain = std::pow(10.0f, -3.0f * shortLengths[0] / 48000.0f / rt60);
+    REQUIRE_THAT(feedback[0], WithinAbs(decayGain / std::sqrt(8.0f), 1e-6));
+    for (std::size_t line = 1; line < FdnTank::lineCount; ++line)
+    {
+        INFO("line " << line);
+        REQUIRE_THAT(feedback[line], WithinULP(0.0f, 0));
+    }
+}
+
+TEST_CASE("FDN tank: a change to one line's feedback spreads over all the lines", "[unit][dsp]")
+{
+    FdnTank tank;
+    tank.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
+
+    // What a processed line 0 would send back, with nothing else in the tank:
+    // the matrix must hand every line the same share of it.
+    std::array<float, FdnTank::lineCount> feedback{};
+    feedback[0] = 1.0f;
+    tank.write(0.0f, feedback);
+
+    const auto longest = static_cast<int>(shortLengths.back());
+    std::array<float, FdnTank::lineCount> arrived{};
+    for (int sample = 1; sample <= longest; ++sample)
+    {
+        // A long RT60 keeps the decay gains at 1 within the tolerance. Nothing
+        // is fed back, so each line gives its share once.
+        const auto reading = tank.read(1.0f, 1.0e6f, 0.0f);
+        for (std::size_t line = 0; line < FdnTank::lineCount; ++line)
+        {
+            arrived[line] += reading.feedback[line];
+        }
+        tank.write(0.0f, {});
+    }
+    for (std::size_t line = 0; line < FdnTank::lineCount; ++line)
+    {
+        INFO("line " << line);
+        REQUIRE_THAT(arrived[line], WithinAbs(1.0f / std::sqrt(8.0f), 1e-5));
+    }
 }
 
 TEST_CASE("FDN tank: prepared only after prepare", "[unit][dsp]")

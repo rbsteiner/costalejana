@@ -166,9 +166,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             macro::evaluate(macro::spaceToModulationDepthMs, spaceNow) * samplesPerMs;
 
         const auto diffused = preDiffuser.process(input, diffusion);
-        const auto wet = tank.process(diffused, sizeNow, decaySecondsFor(spaceNow), depthSamples);
-        const auto wetLeft = dsp::softLimiter::process(wet.left);
-        const auto wetRight = dsp::softLimiter::process(wet.right);
+        const auto reading = tank.read(sizeNow, decaySecondsFor(spaceNow), depthSamples);
+        tank.write(diffused, reading.feedback);
+        const auto wetLeft = dsp::softLimiter::process(reading.output.left);
+        const auto wetRight = dsp::softLimiter::process(reading.output.right);
 
         // Equal-power crossfade (SPEC 1.3): Mix 0 is dry only, Mix 1 is wet only.
         // The dry gain is cos(mix * pi/2) written as sin((1 - mix) * pi/2): in

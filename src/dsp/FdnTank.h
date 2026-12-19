@@ -22,6 +22,11 @@ namespace costalejana::dsp
 // makes a signal travelling through it fall by 60 dB in that time, whatever
 // its length.
 //
+// A sample takes two calls: read() gives the outputs and what each line sends
+// back, and write() mixes that with the matrix and stores it. In between, the
+// caller may process a line: the shimmer path and the loop chain sit there
+// (SPEC 1.3).
+//
 // prepare() allocates and must not run on the audio thread. Everything else
 // is real-time safe.
 class FdnTank
@@ -38,6 +43,13 @@ public:
         float right = 0.0f;
     };
 
+    struct Reading
+    {
+        StereoSample output;
+        // What each line sends back, its decay gain already applied.
+        std::array<float, lineCount> feedback{};
+    };
+
     // Allocates each line for its length at size 1 plus the deepest
     // modulation, both in samples, and clears the content. Every line must
     // stay at least 1 sample long at minimumSize with the deepest modulation.
@@ -52,14 +64,19 @@ public:
     // False until prepare() has run: processing before that is not allowed.
     [[nodiscard]] bool isPrepared() const noexcept;
 
-    // One input sample in, the two wet outputs out. `size` lies in
-    // [minimumSize, 1] and scales every line length. `rt60Seconds` is
-    // positive. `modulationDepthSamples` lies in [0, the maximum given to
-    // prepare()]: how far the odd lines may wander from their length, either
-    // way. A NaN or infinite input is fed as 0: it would recirculate for
-    // ever.
-    [[nodiscard]] StereoSample process(float input, float size, float rt60Seconds,
-                                       float modulationDepthSamples) noexcept;
+    // First half of a sample: the two wet outputs and the feedback of every
+    // line. `size` lies in [minimumSize, 1] and scales every line length.
+    // `rt60Seconds` is positive. `modulationDepthSamples` lies in [0, the
+    // maximum given to prepare()]: how far the odd lines may wander from their
+    // length, either way. Moves the modulation on, so call it once per sample.
+    [[nodiscard]] Reading read(float size, float rt60Seconds,
+                               float modulationDepthSamples) noexcept;
+
+    // Second half: mixes `feedback` with the matrix and stores it with the
+    // input. Processing a line in between must not amplify it, or the loop may
+    // grow for ever. A NaN or infinite input is fed as 0: it would
+    // recirculate for ever.
+    void write(float input, std::array<float, lineCount> feedback) noexcept;
 
 private:
     std::array<DelayLine, lineCount> lines;

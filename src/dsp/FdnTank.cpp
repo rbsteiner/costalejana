@@ -74,15 +74,12 @@ bool FdnTank::isPrepared() const noexcept
     return sampleRate > 0.0f;
 }
 
-FdnTank::StereoSample FdnTank::process(float input, float size, float rt60Seconds,
-                                       float modulationDepthSamples) noexcept
+FdnTank::Reading FdnTank::read(float size, float rt60Seconds, float modulationDepthSamples) noexcept
 {
     assert(size >= minimumSize && size <= 1.0f && rt60Seconds > 0.0f);
     assert(modulationDepthSamples >= 0.0f && modulationDepthSamples <= maximumModulation);
-    const auto safeInput = std::isfinite(input) ? input : 0.0f;
 
-    StereoSample output;
-    std::array<float, lineCount> feedback{};
+    Reading reading;
     for (std::size_t line = 0; line < lineCount; ++line)
     {
         auto length = fullSizeLengths[line] * size;
@@ -91,23 +88,27 @@ FdnTank::StereoSample FdnTank::process(float input, float size, float rt60Second
             length += modulationDepthSamples * modulators[line / 2].next();
         }
         const auto delayed = lines[line].readInterpolated(length);
-        output.left += leftSigns[line] * delayed;
-        output.right += rightSigns[line] * delayed;
+        reading.output.left += leftSigns[line] * delayed;
+        reading.output.right += rightSigns[line] * delayed;
         // From the real, modulated length, so the RT60 stays exact.
         // Recomputed every sample because the length moves (PROCESS.md,
         // slice 2 pending: revisit with P1).
-        feedback[line] = loopGainForDecay(length / sampleRate, rt60Seconds) * delayed;
+        reading.feedback[line] = loopGainForDecay(length / sampleRate, rt60Seconds) * delayed;
     }
 
+    reading.output.left *= unitScale;
+    reading.output.right *= unitScale;
+    return reading;
+}
+
+void FdnTank::write(float input, std::array<float, lineCount> feedback) noexcept
+{
+    const auto safeInput = std::isfinite(input) ? input : 0.0f;
     hadamard8(feedback);
     for (std::size_t line = 0; line < lineCount; ++line)
     {
         lines[line].write((unitScale * safeInput) + feedback[line]);
     }
-
-    output.left *= unitScale;
-    output.right *= unitScale;
-    return output;
 }
 
 } // namespace costalejana::dsp
