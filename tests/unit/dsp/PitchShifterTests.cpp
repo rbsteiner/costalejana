@@ -1,4 +1,5 @@
 #include "dsp/PitchShifter.h"
+#include "render/Metrics.h"
 #include "render/Signals.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -10,13 +11,14 @@
 #include <cstddef>
 #include <vector>
 
-// Pitch shifter unit tests (SPEC 4.2). The pitch itself (B5) has its own
-// tests.
+// Pitch shifter unit tests (SPEC 4.2), and B5 on the isolated shifter (SPEC
+// 4.9, slice 3). The whole-processor B5 comes with slice 4.
 
 namespace
 {
 
 using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
 using costalejana::dsp::PitchShifter;
 
 constexpr double sampleRate = 48000.0;
@@ -78,6 +80,33 @@ constexpr std::size_t comparedSamples = 480;
         peak = std::max(peak, std::abs(sample));
     }
     return peak;
+}
+
+// Main spectral peak, between 100 Hz and 2 kHz, of a 220 Hz sine shifted by
+// `ratio` at `rate`, with the indicative times (80 ms grain, 15 ms search,
+// 10 ms compared) converted to samples.
+// The first 0.2 s is left out: the taps read silence until the delay line
+// holds a full grain span.
+[[nodiscard]] double shiftedSinePeakHz(float ratio, double rate)
+{
+    const auto grain = static_cast<float>(0.080 * rate);
+    const auto toSamples = [rate](double seconds)
+    { return static_cast<std::size_t>(std::lround(seconds * rate)); };
+    PitchShifter shifter;
+    shifter.prepare(grain, octave, toSamples(0.015), toSamples(0.010));
+    const auto input = costalejana::render::sine(rate, 1.2, 220.0);
+    const auto skipped = static_cast<int>(0.2 * rate);
+
+    juce::AudioBuffer<float> output(1, input.getNumSamples() - skipped);
+    for (int sample = 0; sample < input.getNumSamples(); ++sample)
+    {
+        const auto shiftedSample = shifter.process(input.getSample(0, sample), ratio, grain);
+        if (sample >= skipped)
+        {
+            output.setSample(0, sample - skipped, shiftedSample);
+        }
+    }
+    return costalejana::render::peakFrequencyHz(output, 0, rate, 100.0, 2000.0);
 }
 
 } // namespace
@@ -188,4 +217,11 @@ TEST_CASE("Pitch shifter: every grain, ratio and input keeps the reads inside th
     const auto output = shifted(shifter, input, ratio, grain);
 
     CHECK(peakOf(output) <= peakOf(input) + 1e-6f);
+}
+
+TEST_CASE("B5 (component): a 220 Hz sine comes out an octave or a fifth up, within 1 %",
+          "[unit][dsp]")
+{
+    CHECK_THAT(shiftedSinePeakHz(octave, sampleRate), WithinRel(440.0, 0.01));
+    CHECK_THAT(shiftedSinePeakHz(fifth, sampleRate), WithinRel(329.6, 0.01));
 }
