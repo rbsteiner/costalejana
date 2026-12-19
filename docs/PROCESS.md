@@ -230,6 +230,7 @@
 - Slice 7: B6 goes back to a full-scale input once auto gain exists (SPEC B6 row, 5a5ec9a). Until then it runs at -20 dBFS.
 - Tighten B2's tolerance once the curves are tuned by ear (author, 2026-12-19). Today a loop gain for a 20 % longer RT60 passes both B2 and S4: the measured RT60 is about 11 % short, so +20 % lands at about +7 %, inside B2's +-20 %, and S4 allows twice the RT60 by design. A 30 % longer RT60 is killed by S4.
 - Review fix, next session (author, 2026-12-19): the `spaceToSize` `static_assert` in `MacroCurves.h` repeats 0.15 instead of using `dsp::FdnTank::minimumSize`, so tuning one would not update the other.
+  - Plan (approved 2026-12-19): 1. `docs:` this plan. 2. `fix:` `MacroCurves.h` includes `../dsp/FdnTank.h` and the `static_assert` uses `dsp::FdnTank::minimumSize`; no linking change (compile-time constant, no ODR use). Proof: a first `spaceToSize` value of 0.14 must fail the build, then reverted. No reviewer run: not required by CLAUDE.md for this change, and slice 2 is closed. Not included: `deepestModulationMs` has no copy in `dsp` (`FdnTank::prepare()` receives it).
 
 ## Slice 2: Pre-diffusion + FDN tank
 
