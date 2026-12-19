@@ -17,15 +17,20 @@
 ### 1.1 Overview
 
 ```
-                 +----------------------------- dry (stereo, untouched) ------------------------------+
+                 +------------------------------ dry (stereo, untouched) ------------------------------+
                  |                                                                                     v
-input ---------->+--> sum to mono --> pre-diffusion --> (+) --> FDN tank (8 lines) --+--> stereo taps --> wet chain --> [Mix] --> output
-(mono or stereo)     (Freeze: input fades out)           ^                           |                   (auto gain,      (stereo)
-                                                          |                           v                    soft limiter)
-                                                          +---- loop chain <---- shimmer path
-                                                               (HPF, Tone tilt,     (granular pitch shifter,
-                                                                saturation,          1 or 2 voices,
-                                                                DC blocker)          amount = Shimmer)
+input ---------->+--> sum to mono --> pre-diffusion --> (+) --> 8 delay lines --+--> stereo taps --> wet chain --> [Mix] --> output
+(mono or stereo)     (Freeze: input fades out)           ^                      |                   (HPF, Tone tilt,  (stereo)
+                                                         |                      |                    auto gain,
+                                                         |                      |                    soft limiter)
+                                                         |                      |
+                                                         +-- Hadamard <--+------+ 7 lines, unchanged
+                                                              matrix     |      |
+                                                                         |      v 1 line
+                                                                    loop chain <-- shimmer path
+                                                                    (HPF, Tone tilt,  (low-pass, granular pitch
+                                                                     saturation,       shifter, 2 voices,
+                                                                     DC blocker)       amount = Shimmer)
 ```
 
 ### 1.2 Bus layout
@@ -54,26 +59,32 @@ input ---------->+--> sum to mono --> pre-diffusion --> (+) --> FDN tank (8 line
 - Modulation: slow, smoothed noise (seeded, deterministic) applied to a subset of delay lengths to avoid metallic resonances. Depth driven by Space.
 - Output: two different linear combinations of the 8 lines feed the left and right wet outputs (decorrelated taps).
 
-#### Shimmer path (inside the feedback loop)
-- Takes the tank output, pitch-shifts it and feeds it back into the tank input together with the unshifted feedback.
+#### Shimmer path (inside the feedback loop, on one line)
+- One of the 8 delay lines, the shortest, goes through the shimmer path and the loop chain before the Hadamard matrix. The matrix spreads the result over all the lines, so the shifted signal reaches the whole tank trip after trip. The other 7 lines go straight to the matrix. Rationale: a filter on all 8 lines acts on the whole signal on every trip, and the accumulated loss shortens the RT60 by 22 to 50 % (B2 fails); shifting more lines costs more CPU, and two lines had an unwanted resonance (author's listening check, 2026-12-19).
+- Low-pass before each voice: two first-order low-passes in series, each with its cutoff at 0.75 x (sample rate / 2) / pitch ratio (*indicative*; at 48 kHz, 9 kHz for the octave and 12 kHz for the fifth). Reading faster than the input was written folds the content above (sample rate / 2) / ratio back as inharmonic tones; the low-pass reduces it before it enters the loop. It acts on the shifted signal only.
 - Pitch shifter: two-grain delay-line granular shifter with overlapping Hann windows (constant-sum crossfade) and phase-aligned grain restarts. A grain lasts the same time whatever the interval. When a grain restarts, its starting delay is moved later by 0 to 15 ms (*indicative*), to the offset where the recent input best matches itself (normalised cross-correlation over 10 ms, *indicative*) at the distance the two grains will have, so the crossfade joins two copies in phase and a steady tone keeps its exact pitch. The search runs during the half grain before each restart, a fixed number of offsets per sample, so it never causes a burst of CPU. No reported latency: the 0 to 15 ms variable delay applies to the shifted signal only, and the dry path is untouched. Grainy artefacts on changing material are an intended part of the sound (product principle 1); a warble or a detuned pitch on a steady tone is not (author's listening check, 2026-12-19).
 - *Indicative* grain size: 50 to 100 ms.
-- Interval modes:
-  - Octave: one voice at +12 semitones.
-  - Fifth: one voice at +7 semitones.
-  - Octave + Fifth: two voices in parallel (+12 and +7), summed with gain compensation.
-- Shimmer amount: crossfade between unshifted and shifted feedback (section 2).
+- Two voices, +12 and +7 semitones, always run. The interval mode sets their gains, and a change of Interval ramps them (*indicative:* 30 ms), so no pitch ratio ever jumps:
+  - Octave: +12 at gain 1, +7 at 0.
+  - Fifth: +7 at gain 1, +12 at 0.
+  - Octave + Fifth: both at 0.707 (equal power).
+- Shimmer amount: linear crossfade between the line's unshifted and shifted signal (section 2). At 0 the line passes unshifted.
 
-#### Loop chain (inside the feedback loop, after the shimmer path)
+#### Loop chain (inside the feedback loop, on the same line, after the shimmer path)
 In this order:
-1. **High-pass filter, fixed** (*indicative:* around 100 Hz). Prevents low-end build-up. Not user-controllable in v1.
-2. **Tone tilt**: low cut and high cut moving together, driven by Tone.
-3. **Soft saturation** (`tanh` or similar). Adds warmth and acts as a safety net against runaway loop gain.
-4. **DC blocker.**
+1. **High-pass filter, fixed**, first order (*indicative:* around 100 Hz). Limits low-end build-up. Not user-controllable in v1.
+2. **Tone tilt**: first-order low cut and high cut moving together, driven by Tone.
+3. **Soft saturation**, `tanh(k x) / k` with `k` = `int_saturation_drive` (0 = no saturation). Adds warmth. It never amplifies.
+4. **DC blocker**: first-order high-pass (*indicative:* 5 Hz).
+
+The loop does not rely on the saturation for stability: every line has a decay gain below 1 (Freeze aside), the matrix preserves energy, and no stage of the loop chain amplifies. S3 checks the whole loop.
 
 #### Wet output chain
-- Automatic gain compensation: keeps perceived wet level roughly constant across Space and Shimmer settings.
-- Soft limiter on the wet signal: output never exceeds -0.1 dBFS.
+In this order, on each channel:
+1. **High-pass filter, fixed**: same type and cutoff as in the loop chain. All the wet signal goes through it (PRODUCT.md section 5), and it removes DC, which the loop chain only removes from one line.
+2. **Tone tilt**: same filters and cutoffs as in the loop chain. In the loop, Tone shapes how the tail evolves; here it sets the colour of the whole wet signal without shortening the decay.
+3. **Automatic gain compensation**: keeps perceived wet level roughly constant across Space and Shimmer settings.
+4. **Soft limiter**: the wet signal never exceeds -0.1 dBFS.
 
 #### Mix
 - Equal-power crossfade between dry and wet.
@@ -85,7 +96,7 @@ When Freeze engages:
 1. Tank input fades to zero.
 2. Shimmer path fades out of the loop: the frozen pad holds still and does not keep rising (author decision: "frozen means frozen").
 3. Loop gain goes to unity (lossless FDN).
-4. Tone tilt and the fixed HPF are bypassed inside the loop with a crossfade. Rationale: any filter left in a lossless loop keeps removing energy and the frozen pad would slowly darken or thin out. The content is already filtered when it is captured.
+4. Tone tilt and the fixed HPF are bypassed inside the loop with a crossfade. Rationale: any filter left in a lossless loop keeps removing energy and the frozen pad would slowly darken or thin out. The filters of the wet output chain stay active: they are outside the loop, so their effect does not accumulate, and Tone can still colour the frozen pad.
 5. Soft saturation and DC blocker stay active (they only act on excess level and DC).
 
 Transition time for all of the above follows Space: near-instant (*indicative:* about 20 ms) at minimum Space, slow (*indicative:* about 2 s) at maximum. Always click-free.
@@ -113,7 +124,8 @@ The dry signal is unaffected by Freeze: the musician can keep playing over the f
 | D3 | Shimmer inside the feedback loop | Intervals accumulate over time, which is the core of the shimmer sound | Shimmer as a parallel path (no accumulation) |
 | D4 | Freeze holds still (shimmer out of loop) | Matches the product: Freeze holds the current pad | Endless rising freeze |
 | D5 | Mono-to-stereo wet path | Width comes from decorrelated taps; half the CPU of true stereo; standard for pad-oriented reverbs | True stereo-to-stereo (see experiments) |
-| D6 | Saturation inside the loop | Character and safety net in one component | Hard clipping, no saturation |
+| D6 | Saturation inside the loop, on the shifted line | Character. Loop stability comes from the decay gains, not from the saturation | Hard clipping, no saturation, saturation on all lines |
+| D7 | Shimmer path and loop chain on one of the 8 lines; Tone also on the wet output | Holds the RT60 (B2), one shifter per voice, cleanest by ear (2026-12-19) | Chain on all 8 lines (fails B2), two shifted lines (resonance) |
 
 ### 1.7 Experiments backlog (not v1)
 
@@ -155,7 +167,7 @@ All float parameters are smoothed (section 1.5).
 | `int_diffusion` | Pre-diffusion allpass gain | 0.4 to 0.75 | gain |
 | `int_mod_depth` | Modulation depth of FDN delay lengths | 0 to 2 | ms |
 | `int_mod_rate` | Modulation speed | 0.05 to 1 | Hz |
-| `int_shimmer_amount` | Share of pitch-shifted signal in the feedback | 0 to 0.8 | ratio |
+| `int_shimmer_amount` | Share of pitch-shifted signal in the line that carries the shimmer path | 0 to 0.8 | ratio |
 | `int_grain_size` | Pitch shifter grain size | 30 to 150 | ms |
 | `int_tilt_lowcut` | Tone tilt low cut frequency | 20 to 400 | Hz |
 | `int_tilt_highcut` | Tone tilt high cut frequency | 1500 to 16000 | Hz |
