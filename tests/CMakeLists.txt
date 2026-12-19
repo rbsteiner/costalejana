@@ -15,6 +15,7 @@ add_executable(CostalejanaTests
     unit/dsp/PitchShifterTests.cpp
     unit/dsp/ShimmerPathTests.cpp
     unit/dsp/SoftLimiterTests.cpp
+    unit/dsp/ToneFilterTests.cpp
     unit/plugin/MacroCurvesTests.cpp
     unit/plugin/ParametersTests.cpp
     unit/plugin/PluginProcessorTests.cpp
