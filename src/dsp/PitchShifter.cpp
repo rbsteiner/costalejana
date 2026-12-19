@@ -90,8 +90,8 @@ float PitchShifter::process(float input, float ratio, float grainSamples) noexce
         auto& search = searches[tap];
         extraDelay[tap] = search.active ? extraDelayFrom(search) : 0.0f;
         search.active = false;
-        const auto other = 1 - tap;
-        startSearch(searches[other], ratio, grainSamples, extraDelay[tap]);
+        const auto searchingTap = 1 - tap;
+        startSearch(searches[searchingTap], ratio, grainSamples, extraDelay[tap]);
     };
     if (previousPhase < 0.5f && phase >= 0.5f)
     {
@@ -106,18 +106,19 @@ float PitchShifter::process(float input, float ratio, float grainSamples) noexce
 }
 
 void PitchShifter::startSearch(Search& search, float ratio, float grainSamples,
-                               float otherExtraDelay) const noexcept
+                               float restartedTapExtraDelay) const noexcept
 {
-    // When this tap restarts, the other one sits half a grain into its own,
-    // at delay 1 + otherExtraDelay + span / 2, and this one starts at
-    // 1 + extra + span. With no extra delay they are span / 2 -
-    // otherExtraDelay apart: the base lag. Whole lags from there up to the
-    // search length are tried, never below 0 (a lag below 0 would compare
+    // The search is for the tap that restarts half a grain from now. By then
+    // the tap that has just restarted sits halfway through its grain, at
+    // delay 1 + restartedTapExtraDelay + span / 2, and the searching one
+    // starts at 1 + extra + span. With no extra delay they are span / 2 -
+    // restartedTapExtraDelay apart: the base lag. Whole lags from there up to
+    // the search length are tried, never below 0 (a lag below 0 would compare
     // with input not yet written).
     const auto span = (ratio - 1.0f) * grainSamples;
     search = Search{};
     search.active = true;
-    search.baseLag = (span / 2.0f) - otherExtraDelay;
+    search.baseLag = (span / 2.0f) - restartedTapExtraDelay;
     const auto lowestWholeLag = static_cast<std::int64_t>(std::ceil(search.baseLag));
     search.firstLag = static_cast<std::size_t>(std::max<std::int64_t>(0, lowestWholeLag));
     search.lastLag = std::max(search.firstLag,

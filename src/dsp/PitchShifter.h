@@ -20,9 +20,9 @@ namespace costalejana::dsp
 // which detunes and warbles a steady tone (PROCESS.md, slice 3). So each
 // restart is moved a little later, by up to about `maximumExtraSamples`, to
 // where the recent input best matches itself at the distance the two taps
-// will have: the crossfade then joins two copies in phase. The search for a tap's next
-// restart runs during the half grain before it, a fixed number of candidate
-// offsets per sample, so it never causes a burst of work.
+// will have: the crossfade then joins two copies in phase. The search for a
+// tap's next restart runs during the half grain before it, a fixed number of
+// candidate offsets per sample, so it never causes a burst of work.
 //
 // A grain lasts `grainSamples`, whatever the ratio. Over one grain the delay
 // falls by `(ratio - 1) x grainSamples`, down to the sample just written plus
@@ -78,6 +78,10 @@ private:
         std::size_t lagsPerSample = 1;
         // The lag the extra delay is measured from: the distance the taps
         // would have with no extra delay. It may be fractional or negative.
+        // Set when the search starts: if the ratio or the grain changes while
+        // it runs, the restart uses the old distance. That one crossfade may
+        // be out of phase, but the extra delay stays within its bounds, and
+        // the next search uses the new values.
         float baseLag = 0.0f;
         double referenceEnergy = 0.0;
         double candidateEnergy = 0.0;
@@ -86,7 +90,7 @@ private:
     };
 
     void startSearch(Search& search, float ratio, float grainSamples,
-                     float otherExtraDelay) const noexcept;
+                     float restartedTapExtraDelay) const noexcept;
     void advanceSearch(Search& search) const noexcept;
     [[nodiscard]] float extraDelayFrom(const Search& search) const noexcept;
 
