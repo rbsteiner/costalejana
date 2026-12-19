@@ -1,0 +1,166 @@
+#include "dsp/PitchShifter.h"
+#include "render/Signals.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+// Pitch shifter unit tests (SPEC 4.2). The pitch itself (B5) has its own
+// tests.
+
+namespace
+{
+
+using Catch::Matchers::WithinAbs;
+using costalejana::dsp::PitchShifter;
+
+constexpr double sampleRate = 48000.0;
+
+// 80 ms at 48 kHz, the indicative grain (SPEC 2.4).
+constexpr float grainSamples = 3840.0f;
+
+// The SPEC 1.3 intervals: an octave and a fifth up.
+constexpr float octave = 2.0f;
+const float fifth = std::pow(2.0f, 7.0f / 12.0f);
+
+[[nodiscard]] PitchShifter preparedShifter()
+{
+    PitchShifter shifter;
+    shifter.prepare(grainSamples, octave);
+    return shifter;
+}
+
+// Every sample of `input` through `shifter`.
+[[nodiscard]] std::vector<float> shifted(PitchShifter& shifter, const std::vector<float>& input,
+                                         float ratio)
+{
+    std::vector<float> output;
+    output.reserve(input.size());
+    for (const auto sample : input)
+    {
+        output.push_back(shifter.process(sample, ratio, grainSamples));
+    }
+    return output;
+}
+
+// The first channel of a generated signal, as plain samples.
+[[nodiscard]] std::vector<float> samplesOf(const juce::AudioBuffer<float>& buffer)
+{
+    std::vector<float> samples;
+    samples.reserve(static_cast<std::size_t>(buffer.getNumSamples()));
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+    {
+        samples.push_back(buffer.getSample(0, sample));
+    }
+    return samples;
+}
+
+[[nodiscard]] std::vector<float> noise(double seconds)
+{
+    return samplesOf(costalejana::render::whiteNoise(sampleRate, seconds, 11));
+}
+
+[[nodiscard]] float peakOf(const std::vector<float>& samples)
+{
+    float peak = 0.0f;
+    for (const auto sample : samples)
+    {
+        peak = std::max(peak, std::abs(sample));
+    }
+    return peak;
+}
+
+} // namespace
+
+TEST_CASE("Pitch shifter: ratio 1 returns the input unchanged, with no latency", "[unit][dsp]")
+{
+    auto shifter = preparedShifter();
+    const auto input = noise(0.5);
+
+    // At ratio 1 both taps stay on the sample just written. Their weights sum
+    // to 1, but in float `w x + (1 - w) x` can differ from x in the last
+    // bit, so the comparison allows rounding.
+    const auto output = shifted(shifter, input, 1.0f);
+    float largestDifference = 0.0f;
+    for (std::size_t sample = 0; sample < input.size(); ++sample)
+    {
+        largestDifference = std::max(largestDifference, std::abs(output[sample] - input[sample]));
+    }
+    CHECK_THAT(largestDifference, WithinAbs(0.0, 1e-6));
+}
+
+TEST_CASE("Pitch shifter: a constant input comes out constant once the delay line is full",
+          "[unit][dsp]")
+{
+    // The two windows sum to 1 at every sample, so the grain jumps leave no
+    // trace on a constant.
+    const auto ratio = GENERATE(octave, fifth);
+    auto shifter = preparedShifter();
+    const std::vector<float> input(static_cast<std::size_t>(5.0f * grainSamples), 0.5f);
+
+    const auto output = shifted(shifter, input, ratio);
+
+    // The longest delay is (ratio - 1) x grain plus 2 samples; after that
+    // every tap reads only the constant.
+    const auto filled = static_cast<std::size_t>(std::ceil((ratio - 1.0f) * grainSamples)) + 2;
+    for (auto sample = filled; sample < output.size(); ++sample)
+    {
+        CHECK_THAT(output[sample], WithinAbs(0.5, 1e-6));
+    }
+}
+
+TEST_CASE("Pitch shifter: the output never exceeds the input peak", "[unit][dsp]")
+{
+    // Each tap is a weighted mean of two input samples and the windows sum
+    // to 1, so the output is a weighted mean of input samples too. The
+    // margin only covers float rounding.
+    const auto ratio = GENERATE(octave, fifth);
+    auto shifter = preparedShifter();
+    const auto input = noise(2.0);
+
+    CHECK(peakOf(shifted(shifter, input, ratio)) <= peakOf(input) + 1e-6f);
+}
+
+TEST_CASE("Pitch shifter: after reset() it behaves like a fresh shifter", "[unit][dsp]")
+{
+    auto fresh = preparedShifter();
+    auto reused = preparedShifter();
+    const auto input = noise(1.0);
+    (void)shifted(reused, noise(0.3), fifth);
+
+    reused.reset();
+
+    CHECK(shifted(reused, input, fifth) == shifted(fresh, input, fifth));
+}
+
+TEST_CASE("Pitch shifter: silence in gives silence out", "[unit][dsp]")
+{
+    auto shifter = preparedShifter();
+    const std::vector<float> silence(static_cast<std::size_t>(2.0f * grainSamples), 0.0f);
+
+    CHECK_THAT(peakOf(shifted(shifter, silence, octave)), WithinAbs(0.0, 0.0));
+}
+
+TEST_CASE("Pitch shifter: the grain jumps leave no step in the output", "[unit][dsp]")
+{
+    // A full-scale 50 Hz sine read `ratio` times faster moves by at most
+    // ratio x 2 pi x 50 / 48000 (about 0.013 at the octave) per sample, and
+    // the windows add at most 2 x pi / grain (about 0.0016). A grain jump
+    // heard without its window would step by up to 2.
+    const auto ratio = GENERATE(octave, fifth);
+    auto shifter = preparedShifter();
+    const auto output =
+        shifted(shifter, samplesOf(costalejana::render::sine(sampleRate, 1.0, 50.0)), ratio);
+
+    float largestStep = 0.0f;
+    for (std::size_t sample = 1; sample < output.size(); ++sample)
+    {
+        largestStep = std::max(largestStep, std::abs(output[sample] - output[sample - 1]));
+    }
+    CHECK(largestStep < 0.02f);
+}

@@ -68,6 +68,7 @@ target_sources(Costalejana
         src/dsp/DelayLine.cpp
         src/dsp/FdnTank.cpp
         src/dsp/ModulationSource.cpp
+        src/dsp/PitchShifter.cpp
         src/dsp/PreDiffuser.cpp
         src/plugin/MacroCurves.cpp
         src/plugin/Parameters.cpp
