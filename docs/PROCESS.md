@@ -245,3 +245,26 @@
 - Agent mistakes: see "Agent mistakes" in the running notes (two commits with a lint failure, the second through a pipe hiding the exit status). Also in block 3: a commit made with a Claude attribution line, against the author's standing rule; amended before any push.
 - Changes made because of them: the pre-commit hook runs lint; gating commands run under `set -o pipefail`.
 - Review findings (code and security reviewers, 2026-12-19, on 6b4a537..5a5ec9a): no blocker, no correctness or real-time bug. To fix in the next session: the duplicated 0.15 in `MacroCurves.h`. Fixed by a SPEC change: B6 input level. Not fixed, by decision (author): absurd or invalid sample rates (as in slice 1; the shortest line stays over one sample at any rate above about 100 Hz); unclamped modulation depth (already bounded by a `static_assert` in `MacroCurves.h`); the pre-commit hook's documented gaps (CI runs `scripts/lint.sh`); CPU cost of 8 `pow` per sample and `%` in `DelayLine` (pending for P1); processor tests that check only ordering and the decay unit test below 500 Hz (covered by the tank tests and B2); the informational notes on the render metrics, the hook and `lint.sh`.
+
+## Slice 3: pitch shifter (running notes)
+
+### Plan decisions (author, 2026-12-19)
+- B5 and B10 (pitch) are tested on the isolated shifter in this slice (option A). B5 is written for the whole plugin ("with Shimmer above 0, the wet spectrum..."), but the shifter only enters the loop in slice 4. The render-level B5 and B10 tests, and the Octave + Fifth case, move to slice 4. Rejected: wiring the shimmer path in slice 3 (option B), because without the slice 4 HPF and saturation the regenerating loop has no safety net. Needs a SPEC 4.9 change: wording proposed to the author on 2026-12-19 (Pending).
+- Grain size is the duration of each grain (the window period), the same for every interval. The delay span is `(ratio - 1) x grain`: 80 ms for the octave, about 40 ms for the fifth at the *indicative* 80 ms grain. The value stays indicative and is tuned by ear in slice 6.
+- The peak frequency metric is plain C++ (Hann window, DFT on a frequency grid, parabolic refinement). No new JUCE module (`juce_dsp` rejected).
+- B10 (pitch) at component level has no proving mutation: a delay-line shifter changes pitch through read speed, which does not depend on the sample rate, so no reasonable mutation breaks it. Accepted on one condition: the render-level B10 (pitch) in slice 4 is proven by mutation. The component test says so in a comment.
+
+### Slice 3 plan
+- `PitchShifter` (`src/dsp`, no JUCE): a delay line with two read taps half a period apart, each with a sawtooth delay from `(ratio - 1) x grain` down to 0, each weighted by a Hann window (`sin^2`); the two windows sum to 1. Zero latency: the minimum delay is 0 and the input is written before it is read. Linear interpolation (as in slice 2: a weighted mean never amplifies, so the output never exceeds the input peak). The caller passes the grain in samples (same pattern as `FdnTank`); the processor converts 80 ms in slice 4. `prepare(maxGrainSamples, maxRatio)` allocates; `process(input, ratio, grainSamples)` is `noexcept`.
+- One block, one commit each:
+  1. docs: this plan.
+  2. test: render metric `peakFrequencyHz`, with unit tests: known sines found within 0.1 %, the louder of two sines wins.
+  3. feat: `PitchShifter`, with unit tests: DC in gives a constant output once the buffer is filled, output bounded by the input peak, silence in gives silence, deterministic, ratio 1 gives the input back within tolerance.
+  4. test: B5 on the component: a 220 Hz sine at ratios 2 and 2^(7/12) has its main peak at 440 and 329.6 Hz within 1 %. Mutation: the delay span not scaled by `(ratio - 1)`.
+  5. test: B10 (pitch) on the component at 44.1, 48, 88.2 and 96 kHz, grain converted from ms. No proving mutation (decision above), stated in the test.
+  6. docs: slice close.
+- Not in this slice: the processor (unchanged), the Interval crossfade (B7) and the gain compensation for Octave + Fifth (slice 4).
+
+### Pending
+- SPEC 4.9 rows for slices 3 and 4 (option A): proposed to the author on 2026-12-19, not applied yet.
+- Slice 4: the render-level B10 (pitch) must be proven by mutation (condition of the decision above).
