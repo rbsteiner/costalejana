@@ -315,3 +315,37 @@
   - Review fix session (done 2026-12-19, see "Review fixes 1 to 5" in the running notes): (1) the stress test holds ratio and grain fixed and proves the bounds only through `assert`s, which Release builds compile out: vary ratio and grain while searches run and fail without relying on `assert`; (2) for a grain below 2 samples both taps restart in one call and the second search overwrites the first, and the search work per sample grows as the grain shrinks: raise the minimum grain and state that the caller keeps it in the SPEC range; (3) `peakFrequencyHz` casts `minHz` and `maxHz` to bin indices before validating them (undefined for NaN or huge values): validate first; (4) badly wrapped comments in `PitchShifter.h` and `Metrics.h`; (5) the name `other` means two different taps in `PitchShifter.cpp`; (6) a ratio change while a search runs leaves the old base lag for one restart (safe, one misaligned restart): one comment.
   - Slice 4 (when the processor calls the shifter): ratio and grain reach `process()` finite and within [minimum, prepared maximum] (in release a NaN or 0 grain would leave the phase non-finite); `process()` never runs before `prepare()` (empty delay line); the processor's NaN and denormal guards cover the shifted path.
   - Not fixed, by decision: the first step of each search costs about three times a normal step (the energies of the reference and the first candidate), a few hundred multiply-adds, not a burst in the sense of SPEC 1.3; `prepare()` size arithmetic with absurd arguments (internal values from the sample rate and constants); the B10 (pitch) test cannot fail from the rate (decision recorded).
+
+## Slice 4: shimmer loop + loop chain (running notes)
+
+### Plan decisions (author, 2026-12-19)
+Measured on a C++ prototype (not committed) built on the `src/dsp` components, at 48 kHz.
+- Variant F: one of the 8 lines goes through the shifter and the loop chain (HPF, Tone, saturation, DC blocker) before the Hadamard matrix, which spreads the result over all the lines. Tone is also applied to the wet output. Reason: a filter in the loop acts on every trip, so its attenuation accumulates. RT60 against `int_decay` at Shimmer 0, Tone 0.5, at Space 0, 0.25, 0.5, 0.75 and 1:
+  - C, chain on all 8 lines: -22, -22, -25, -31 and -50 % (29.95 s at Space 1). Fails B2 at every anchor. Rejected.
+  - A, chain on the shifted line only: -17, -15, -15, -17 and -23 % (46 s). Holds B2, but Tone from 0 to 1 moves 4 kHz by about 1 dB relative to 1 kHz. Rejected.
+  - F, A plus Tone on the wet output: -11, -12, -13, -15 and -21 % (47 s). Tone moves 4 kHz by about 9 dB.
+- One shifted line, not two or eight. CPU of the prototype engine with Octave + Fifth at Space 1: 3.8 % of one core with one line, 6.7 % with two, 24 % with eight; 0.9 % without a shifter. P1 (3 %, measured in slice 7) will need a cheaper shifter search.
+- A low-pass before each shifter voice. Reading at twice the speed folds everything above a quarter of the sample rate back as inharmonic content: a 15 kHz sine comes out of the octave at 18 kHz only 1.9 dB lower; with the low-pass, 17.5 dB lower.
+- Both voices (+12 and +7) always run; Interval only moves their gains, with a ramp (B7). Octave + Fifth uses 0.707 for each.
+- Linear Shimmer crossfade, first-order filters, saturation `tanh(k x) / k` (never amplifies). With one or two shifted lines, Octave and Octave + Fifth, and Tone 0, 0.5 and 1, the prototype's tail never rose over 60 s (variants A and C; F has the same loop as A). S3 asks for 120 s and is checked in block 3.
+- B10 (pitch) must be proven by mutation and no such mutation is known yet. If none is found in block 3, stop and bring it to the author.
+
+### Slice 4 plan
+One block per session.
+- Block 1, docs and DSP components (the processor does not change):
+  1. docs: this plan.
+  2. docs: SPEC 1.1, 1.3 and 1.4, with the exact wording approved by the author first.
+  3. feat: first-order filter (low-pass and high-pass; the DC blocker is the same high-pass at a very low frequency), with unit tests: -3 dB at the cutoff, stable while the cutoff moves.
+  4. feat: loop saturation, with unit tests: never amplifies, odd, transparent at low level.
+  5. feat: shimmer path (low-pass, two voices, interval gains, Shimmer crossfade), with unit tests: amount 0 returns the input, both intervals at the right pitch, folding reduced.
+- Block 2, wiring:
+  6. feat: `FdnTank` lets the caller process one line before the matrix.
+  7. feat: Shimmer and Tone curves and the fixed values in `MacroCurves`.
+  8. feat: processor wiring, with the slice 3 review points: ratio and grain finite and in range, no `process()` before `prepare()`, NaN and denormal guards on the shifted path. B6 now really tests Shimmer and Tone.
+- Block 3, criteria, each proven by mutation: B5 and B10 (pitch) on the whole processor with the three intervals, B7, S3 (full), S6 (full); reviewers; slice close.
+
+### Pending
+- Listening result (author, 2026-12-19; synthetic chord, wet only, prototype without the low-pass): one shifted line preferred. Two lines have a resonance the author does not like; one line has less shimmer but sounds cleaner, which should keep it from getting muddy as it builds up. The Shimmer amount can be raised in tuning (slice 6) if needed.
+- Listening check (author, in Live): Tone. The author could not judge it from the prototype files and accepted variant F on its measurements.
+- Listening check (author, in Live): guitar chords inside the shimmer loop (Slice 3 › Pending).
+- Open, found while drafting the SPEC wording (2026-12-19): PRODUCT section 5 says the wet signal always goes through the fixed high-pass filter, and in variant F only one line does. With Tone at 0 the output low cut is at 20 Hz, and a constant input of 1.0 gives an output mean of 2.2e-4 to 2.5e-4, over the S6 limit of 1e-4. Proposed to the author: the fixed HPF also on the wet output. Measured: mean below 1e-6, RT60 unchanged, 50 Hz about 6 dB lower. The 50 Hz RT60 at Space 0.75 stays at 10.5 s (2.0 to 2.2 s in variant C).
