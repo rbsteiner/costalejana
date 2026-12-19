@@ -28,22 +28,27 @@ constexpr float grainSamples = 3840.0f;
 constexpr float octave = 2.0f;
 const float fifth = std::pow(2.0f, 7.0f / 12.0f);
 
-[[nodiscard]] PitchShifter preparedShifter()
+// 15 ms of search and 10 ms compared at 48 kHz, the indicative values (SPEC
+// 1.3).
+constexpr std::size_t searchSamples = 720;
+constexpr std::size_t comparedSamples = 480;
+
+[[nodiscard]] PitchShifter preparedShifter(float longestGrain = grainSamples)
 {
     PitchShifter shifter;
-    shifter.prepare(grainSamples, octave);
+    shifter.prepare(longestGrain, octave, searchSamples, comparedSamples);
     return shifter;
 }
 
 // Every sample of `input` through `shifter`.
 [[nodiscard]] std::vector<float> shifted(PitchShifter& shifter, const std::vector<float>& input,
-                                         float ratio)
+                                         float ratio, float grain = grainSamples)
 {
     std::vector<float> output;
     output.reserve(input.size());
     for (const auto sample : input)
     {
-        output.push_back(shifter.process(sample, ratio, grainSamples));
+        output.push_back(shifter.process(sample, ratio, grain));
     }
     return output;
 }
@@ -163,4 +168,24 @@ TEST_CASE("Pitch shifter: the grain jumps leave no step in the output", "[unit][
         largestStep = std::max(largestStep, std::abs(output[sample] - output[sample - 1]));
     }
     CHECK(largestStep < 0.02f);
+}
+
+TEST_CASE("Pitch shifter: every grain, ratio and input keeps the reads inside the delay line",
+          "[unit][dsp]")
+{
+    // The extra delay of every restart is asserted to stay within [0, search
+    // + 1] and every read within the delay line; debug builds, which run the
+    // tests, abort on a failed assert. Grains from the bottom to the top of
+    // the int_grain_size range (30 to 150 ms), noise, a sine and silence.
+    const auto grain = GENERATE(1440.0f, 3840.0f, 7200.0f);
+    const auto ratio = GENERATE(octave, fifth);
+    auto shifter = preparedShifter(7200.0f);
+    auto input = noise(1.0);
+    const auto tone = samplesOf(costalejana::render::sine(sampleRate, 1.0, 220.0));
+    input.insert(input.end(), tone.begin(), tone.end());
+    input.insert(input.end(), static_cast<std::size_t>(sampleRate), 0.0f);
+
+    const auto output = shifted(shifter, input, ratio, grain);
+
+    CHECK(peakOf(output) <= peakOf(input) + 1e-6f);
 }
