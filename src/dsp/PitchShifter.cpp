@@ -23,7 +23,8 @@ constexpr double silentEnergy = 1e-20;
 void PitchShifter::prepare(float maximumGrainSamples, float maximumRatio,
                            std::size_t maximumExtraSamples, std::size_t comparedSamples)
 {
-    assert(maximumGrainSamples >= 1.0f && maximumRatio >= 1.0f && comparedSamples >= 1);
+    assert(maximumGrainSamples >= minimumGrainSamples && maximumRatio >= 1.0f &&
+           comparedSamples >= 1);
     searchSamples = maximumExtraSamples;
     correlationSamples = comparedSamples;
 
@@ -51,7 +52,7 @@ void PitchShifter::reset() noexcept
 
 float PitchShifter::process(float input, float ratio, float grainSamples) noexcept
 {
-    assert(ratio >= 1.0f && grainSamples >= 1.0f);
+    assert(ratio >= 1.0f && grainSamples >= minimumGrainSamples);
     // Written first, so that delay 1 is this very input.
     delayLine.write(input);
 

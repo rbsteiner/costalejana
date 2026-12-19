@@ -34,11 +34,19 @@ namespace costalejana::dsp
 class PitchShifter
 {
 public:
-    // Allocates for the longest grain and the highest ratio that process()
-    // will receive (both at least 1), the number of whole lags each restart
-    // search tries beyond the first (`maximumExtraSamples`: a restart's extra
-    // delay stays within it plus 1) and the length of the stretch of input
-    // compared (`comparedSamples`, at least 1), and clears the content.
+    // The shortest grain accepted. A search has half a grain to finish, so the
+    // shorter the grain, the more work per sample: this bounds it (2 lags per
+    // sample at 48 kHz, 3 at 96 kHz, with a 15 ms search). It is only a safety
+    // limit, below the SPEC 2.3 range (30 to 150 ms, so at least 1323 samples
+    // at 44.1 kHz): the caller keeps the grain inside that range.
+    static constexpr float minimumGrainSamples = 1024.0f;
+
+    // Allocates for the longest grain (at least minimumGrainSamples) and the
+    // highest ratio (at least 1) that process() will receive, the number of
+    // whole lags each restart search tries beyond the first
+    // (`maximumExtraSamples`: a restart's extra delay stays within it plus 1)
+    // and the length of the stretch of input compared (`comparedSamples`, at
+    // least 1), and clears the content.
     void prepare(float maximumGrainSamples, float maximumRatio, std::size_t maximumExtraSamples,
                  std::size_t comparedSamples);
 
@@ -47,9 +55,10 @@ public:
 
     // One input sample in, one shifted sample out. `ratio` lies in [1, the
     // maximum given to prepare()]: shifting down is not needed (SPEC 1.3
-    // intervals). `grainSamples` lies in [1, the maximum given to prepare()].
-    // A ratio change moves the read position at once, so it is not
-    // click-free: the caller crossfades interval changes (B7, slice 4).
+    // intervals). `grainSamples` lies in [minimumGrainSamples, the maximum
+    // given to prepare()]. A ratio change moves the read position at once, so
+    // it is not click-free: the caller crossfades interval changes (B7, slice
+    // 4).
     [[nodiscard]] float process(float input, float ratio, float grainSamples) noexcept;
 
 private:
