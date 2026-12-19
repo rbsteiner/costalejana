@@ -52,6 +52,18 @@ namespace costalejana::render
 // channel is constant: the coefficient is undefined there.
 [[nodiscard]] float correlation(const juce::AudioBuffer<float>& buffer, int channelA, int channelB);
 
+// Frequency of the strongest spectral component of one channel between
+// `minHz` and `maxHz` (SPEC 4.3, spectral peaks; B5). The channel is weighted
+// by a Hann window, which keeps a strong component from leaking far into the
+// rest of the spectrum, zero-padded to a power of two and transformed by an
+// FFT. The strongest bin inside the range is refined with a parabola through
+// the dB magnitudes of it and its neighbours, which places the peak well
+// inside one bin. Throws std::invalid_argument if
+// the channel holds NaN or Inf or is silent, or if the range is not inside
+// (0, Nyquist) or holds no bin, so a broken render can never pass a bound.
+[[nodiscard]] double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel,
+                                     double sampleRate, double minHz, double maxHz);
+
 // Click detector settings (SPEC 4.3). The defaults are the indicative values
 // of the SPEC.
 struct ClickDetectorSettings

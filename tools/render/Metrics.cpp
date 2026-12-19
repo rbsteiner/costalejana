@@ -3,11 +3,15 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numbers>
 #include <span>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace costalejana::render
 {
@@ -84,6 +88,47 @@ struct Sums
     const auto middle = neighbours.begin() + static_cast<std::ptrdiff_t>(neighbours.size() / 2);
     std::nth_element(neighbours.begin(), middle, neighbours.end());
     return *middle;
+}
+
+// In-place discrete Fourier transform of a power-of-two number of values
+// (iterative radix-2 Cooley-Tukey): O(n log n) instead of the O(n^2) of the
+// plain sum, which makes long renders affordable in the debug build.
+void fourierTransform(std::vector<std::complex<double>>& values)
+{
+    const auto size = values.size();
+    // Reorder into bit-reversed index order, so that each pass below can
+    // combine neighbouring blocks in place.
+    for (std::size_t index = 1, reversed = 0; index < size; ++index)
+    {
+        auto bit = size >> 1U;
+        for (; (reversed & bit) != 0; bit >>= 1U)
+        {
+            reversed ^= bit;
+        }
+        reversed ^= bit;
+        if (index < reversed)
+        {
+            std::swap(values[index], values[reversed]);
+        }
+    }
+    // Each pass merges pairs of transforms of length `half` into one of
+    // length `2 * half` (the "butterfly").
+    for (std::size_t half = 1; half < size; half <<= 1U)
+    {
+        const auto step = std::polar(1.0, -std::numbers::pi / static_cast<double>(half));
+        for (std::size_t block = 0; block < size; block += 2 * half)
+        {
+            std::complex<double> twiddle = 1.0;
+            for (std::size_t offset = 0; offset < half; ++offset)
+            {
+                const auto even = values[block + offset];
+                const auto odd = values[block + offset + half] * twiddle;
+                values[block + offset] = even + odd;
+                values[block + offset + half] = even - odd;
+                twiddle *= step;
+            }
+        }
+    }
 }
 
 } // namespace
@@ -295,6 +340,63 @@ float correlation(const juce::AudioBuffer<float>& buffer, int channelA, int chan
         throw std::invalid_argument("correlation: a channel is constant");
     }
     return static_cast<float>(covariance / std::sqrt(varianceA * varianceB));
+}
+
+double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel, double sampleRate,
+                       double minHz, double maxHz)
+{
+    const auto numSamples = buffer.getNumSamples();
+    const auto sums = sumsOf(buffer, channel, 0, numSamples);
+    if (!std::isfinite(sums.squares) || !(sums.squares > 0.0))
+    {
+        throw std::invalid_argument("peak frequency: the channel is silent or not finite");
+    }
+
+    // Zero-padding to a power of two only interpolates the spectrum: it does
+    // not move the peak.
+    const auto size = std::bit_ceil(static_cast<std::size_t>(numSamples));
+    const auto binHz = sampleRate / static_cast<double>(size);
+    const auto firstBin = static_cast<std::size_t>(std::max(0.0, std::ceil(minHz / binHz)));
+    const auto lastBin = static_cast<std::size_t>(std::max(0.0, std::floor(maxHz / binHz)));
+    if (!(minHz > 0.0) || !(maxHz < sampleRate / 2.0) || firstBin > lastBin)
+    {
+        throw std::invalid_argument("peak frequency: the range must lie in (0, Nyquist) and hold "
+                                    "a bin");
+    }
+
+    std::vector<std::complex<double>> spectrum(size);
+    for (int sample = 0; sample < numSamples; ++sample)
+    {
+        const auto hann =
+            0.5 - (0.5 * std::cos(2.0 * std::numbers::pi * sample / (numSamples - 1)));
+        spectrum[static_cast<std::size_t>(sample)] =
+            hann * static_cast<double>(buffer.getSample(channel, sample));
+    }
+    fourierTransform(spectrum);
+
+    const auto power = [&](std::size_t bin) { return std::norm(spectrum[bin]); };
+    auto strongestBin = firstBin;
+    for (auto bin = firstBin + 1; bin <= lastBin; ++bin)
+    {
+        if (power(bin) > power(strongestBin))
+        {
+            strongestBin = bin;
+        }
+    }
+
+    // Parabola through the dB magnitudes of the strongest bin and its two
+    // neighbours (both exist: the range lies strictly inside (0, Nyquist)).
+    // Its vertex is kept within half a bin of the strongest one: a neighbour
+    // outside the range may be stronger still. A tiny floor keeps the
+    // logarithm finite on an exactly empty bin.
+    const auto decibels = [&](std::size_t bin) { return 10.0 * std::log10(power(bin) + 1e-300); };
+    const auto below = decibels(strongestBin - 1);
+    const auto centre = decibels(strongestBin);
+    const auto above = decibels(strongestBin + 1);
+    const auto curvature = below - (2.0 * centre) + above;
+    const auto offset =
+        curvature < 0.0 ? std::clamp(0.5 * (below - above) / curvature, -0.5, 0.5) : 0.0;
+    return (static_cast<double>(strongestBin) + offset) * binHz;
 }
 
 } // namespace costalejana::render

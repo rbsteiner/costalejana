@@ -19,6 +19,7 @@ using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 using costalejana::render::correlation;
 using costalejana::render::mean;
+using costalejana::render::peakFrequencyHz;
 using costalejana::render::rt60Seconds;
 using costalejana::render::windowedRms;
 
@@ -67,6 +68,14 @@ constexpr double windowSeconds = 0.1;
     buffer.copyFrom(0, 0, a, 0, 0, a.getNumSamples());
     buffer.copyFrom(1, 0, b, 0, 0, b.getNumSamples());
     return buffer;
+}
+
+// `a` plus `b` scaled by `gainB`, in one channel.
+[[nodiscard]] juce::AudioBuffer<float> mixed(juce::AudioBuffer<float> a,
+                                             const juce::AudioBuffer<float>& b, float gainB)
+{
+    a.addFrom(0, 0, b, 0, 0, a.getNumSamples(), gainB);
+    return a;
 }
 
 } // namespace
@@ -255,4 +264,61 @@ TEST_CASE("Correlation: a constant channel is rejected", "[unit][render]")
     const auto noise = costalejana::render::whiteNoise(sampleRate, 1.0, 3);
 
     CHECK_THROWS_AS(correlation(pair(noise, constant(1.0, 0.5f)), 0, 1), std::invalid_argument);
+}
+
+TEST_CASE("Peak frequency: a sine is found within 0.1 %, on or between bins", "[unit][render]")
+{
+    // 1 s at 48 kHz, zero-padded to 65536 samples, puts the bins about
+    // 0.73 Hz apart: these frequencies fall at various places between bins.
+    const auto frequencyHz = GENERATE(220.0, 329.63, 440.0, 1000.7, 3333.3);
+
+    const auto peak = peakFrequencyHz(costalejana::render::sine(sampleRate, 1.0, frequencyHz), 0,
+                                      sampleRate, 50.0, 5000.0);
+
+    CHECK_THAT(peak, WithinRel(frequencyHz, 0.001));
+}
+
+TEST_CASE("Peak frequency: the louder of two sines wins", "[unit][render]")
+{
+    const auto fifth = costalejana::render::sine(sampleRate, 1.0, 329.63);
+    const auto octave = costalejana::render::sine(sampleRate, 1.0, 440.0);
+
+    CHECK_THAT(peakFrequencyHz(mixed(fifth, octave, 0.5f), 0, sampleRate, 50.0, 5000.0),
+               WithinRel(329.63, 0.001));
+    CHECK_THAT(peakFrequencyHz(mixed(octave, fifth, 0.5f), 0, sampleRate, 50.0, 5000.0),
+               WithinRel(440.0, 0.001));
+}
+
+TEST_CASE("Peak frequency: only the range is searched", "[unit][render]")
+{
+    const auto louder = costalejana::render::sine(sampleRate, 1.0, 329.63);
+    const auto quieter = costalejana::render::sine(sampleRate, 1.0, 440.0);
+
+    CHECK_THAT(peakFrequencyHz(mixed(louder, quieter, 0.1f), 0, sampleRate, 400.0, 500.0),
+               WithinRel(440.0, 0.001));
+}
+
+TEST_CASE("Peak frequency: a silent or non-finite channel is rejected", "[unit][render]")
+{
+    auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
+    signal.setSample(0, 100, std::numeric_limits<float>::quiet_NaN());
+
+    CHECK_THROWS_AS(peakFrequencyHz(constant(1.0, 0.0f), 0, sampleRate, 50.0, 5000.0),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 50.0, 5000.0), std::invalid_argument);
+}
+
+TEST_CASE("Peak frequency: a range outside (0, Nyquist) is rejected", "[unit][render]")
+{
+    const auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
+
+    CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 0.0, 5000.0), std::invalid_argument);
+    CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 50.0, 24000.0), std::invalid_argument);
+}
+
+TEST_CASE("Peak frequency: a range without a bin is rejected", "[unit][render]")
+{
+    const auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
+
+    CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 440.30, 440.31), std::invalid_argument);
 }
