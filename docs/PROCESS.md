@@ -264,6 +264,10 @@
   5. test: B10 (pitch) on the component at 44.1, 48, 88.2 and 96 kHz, grain converted from ms. No proving mutation (decision above), stated in the test.
   6. docs: slice close.
 - Not in this slice: the processor (unchanged), the Interval crossfade (B7) and the gain compensation for Octave + Fifth (slice 4).
+- Commit 2: done 2026-12-19 (a46c31d, 1c67c40). A per-bin DFT took 10 s for the unit tests in the debug build, so the metric zero-pads to a power of two and uses an in-place radix-2 FFT (plain C++, 0.3 s). Mutations killed: no parabolic refinement, no Hann window, range ignored, wrong FFT butterfly sign. The Hann window survived the first run (no test needed it); 1c67c40 adds a sine 60 dB below a louder neighbour, which kills it.
+
+### Agent mistakes
+- 1c67c40 was committed after lint (pre-commit hook) and only the peak frequency tests, not the full suite. Detected by the agent right after; the full suite then passed (124/124, debug and rtsan, pluginval OK). Lesson: the commit chain is `lint && test.sh && commit`, also for a one-test change.
 
 ### Pending
 - SPEC 4.9 rows for slices 3 and 4 (option A): proposed to the author on 2026-12-19. Done 2026-12-19: approved as drafted and applied to SPEC 4.9.
