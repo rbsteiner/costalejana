@@ -7,8 +7,11 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 // Pitch shifter unit tests (SPEC 4.2), and B5 on the isolated shifter (SPEC
@@ -217,6 +220,54 @@ TEST_CASE("Pitch shifter: every grain, ratio and input keeps the reads inside th
     const auto output = shifted(shifter, input, ratio, grain);
 
     CHECK(peakOf(output) <= peakOf(input) + 1e-6f);
+}
+
+TEST_CASE("Pitch shifter: no read leaves the delay line while ratio and grain change",
+          "[unit][dsp]")
+{
+    // Release builds compile the asserts out, so this test does not rely on
+    // them. Two shifters differ only in the length of their delay line:
+    // `exact` gets the size prepare() works out for these settings, `roomy`
+    // about four times that. A read past the end of the exact line (or at
+    // delay 0) wraps round to another sample, which in noise differs from the
+    // one `roomy` finds, so the outputs must match bit for bit.
+    // Not covered: an extra delay a few samples too long that still fits in
+    // the line. Only the assert in extraDelayFrom() checks that exact bound.
+    struct Setting
+    {
+        float ratio;
+        float grain;
+    };
+    // The line must hold both the longest tap delay and the furthest read of a
+    // search. The first is the longer one with a long grain, the second with
+    // a short one, so both ends of the int_grain_size range are prepared.
+    const auto longestGrain = GENERATE(1440.0f, 7200.0f);
+    const auto settings = std::array{
+        Setting{.ratio = octave, .grain = longestGrain}, Setting{.ratio = fifth, .grain = 1440.0f},
+        Setting{.ratio = 1.0f, .grain = longestGrain},   Setting{.ratio = octave, .grain = 1440.0f},
+        Setting{.ratio = fifth, .grain = longestGrain},
+    };
+    // Samples between changes: from less than half of the long grain, so that
+    // changes fall inside its searches, up to several grains. None divides a
+    // grain, so the changes fall at many different points of a search.
+    const auto samplesPerSetting =
+        GENERATE(std::size_t{997}, std::size_t{5003}, std::size_t{20011});
+    auto exact = preparedShifter(longestGrain);
+    auto roomy = preparedShifter(4.0f * longestGrain);
+    const auto input = noise(2.5);
+
+    std::size_t differences = 0;
+    for (std::size_t sample = 0; sample < input.size(); ++sample)
+    {
+        const auto& setting = settings[(sample / samplesPerSetting) % settings.size()];
+        const auto exactOutput = exact.process(input[sample], setting.ratio, setting.grain);
+        const auto roomyOutput = roomy.process(input[sample], setting.ratio, setting.grain);
+        if (std::bit_cast<std::uint32_t>(exactOutput) != std::bit_cast<std::uint32_t>(roomyOutput))
+        {
+            ++differences;
+        }
+    }
+    CHECK(differences == 0);
 }
 
 TEST_CASE("B5 (component): a 220 Hz sine comes out an octave or a fifth up, within 1 %",
