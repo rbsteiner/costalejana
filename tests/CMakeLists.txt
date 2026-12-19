@@ -9,6 +9,7 @@ add_executable(CostalejanaTests
     unit/dsp/HadamardTests.cpp
     unit/dsp/LoopGainTests.cpp
     unit/dsp/ModulationSourceTests.cpp
+    unit/dsp/OnePoleFilterTests.cpp
     unit/dsp/ParameterSmootherTests.cpp
     unit/dsp/PitchShifterTests.cpp
     unit/dsp/SoftLimiterTests.cpp
