@@ -8,6 +8,7 @@ add_executable(CostalejanaTests
     unit/dsp/FdnTankTests.cpp
     unit/dsp/HadamardTests.cpp
     unit/dsp/LoopGainTests.cpp
+    unit/dsp/LoopSaturationTests.cpp
     unit/dsp/ModulationSourceTests.cpp
     unit/dsp/OnePoleFilterTests.cpp
     unit/dsp/ParameterSmootherTests.cpp
