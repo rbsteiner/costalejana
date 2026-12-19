@@ -319,6 +319,25 @@ TEST_CASE("Peak frequency: a range outside (0, Nyquist) is rejected", "[unit][re
     CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 50.0, 24000.0), std::invalid_argument);
 }
 
+TEST_CASE("Peak frequency: a NaN, infinite or huge minimum is rejected", "[unit][render]")
+{
+    const auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
+    const auto minHz = GENERATE(std::numeric_limits<double>::quiet_NaN(),
+                                std::numeric_limits<double>::infinity(), 1e300);
+
+    CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, minHz, 5000.0), std::invalid_argument);
+}
+
+TEST_CASE("Peak frequency: a NaN, infinite or huge maximum is rejected", "[unit][render]")
+{
+    const auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
+    const auto maxHz =
+        GENERATE(std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+                 -std::numeric_limits<double>::infinity(), 1e300, -1e300);
+
+    CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 50.0, maxHz), std::invalid_argument);
+}
+
 TEST_CASE("Peak frequency: a range without a bin is rejected", "[unit][render]")
 {
     const auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);

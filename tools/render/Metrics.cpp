@@ -352,16 +352,23 @@ double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel, doub
         throw std::invalid_argument("peak frequency: the channel is silent or not finite");
     }
 
+    // Checked before the casts below: converting NaN, or a value that does not
+    // fit, to an integer is undefined behaviour. The negated comparisons also
+    // reject NaN, and the order check rejects an infinite or huge minimum.
+    if (!(minHz > 0.0) || !(maxHz < sampleRate / 2.0) || !(minHz <= maxHz))
+    {
+        throw std::invalid_argument("peak frequency: the range must lie in (0, Nyquist)");
+    }
+
     // Zero-padding to a power of two only interpolates the spectrum: it does
     // not move the peak.
     const auto size = std::bit_ceil(static_cast<std::size_t>(numSamples));
     const auto binHz = sampleRate / static_cast<double>(size);
-    const auto firstBin = static_cast<std::size_t>(std::max(0.0, std::ceil(minHz / binHz)));
-    const auto lastBin = static_cast<std::size_t>(std::max(0.0, std::floor(maxHz / binHz)));
-    if (!(minHz > 0.0) || !(maxHz < sampleRate / 2.0) || firstBin > lastBin)
+    const auto firstBin = static_cast<std::size_t>(std::ceil(minHz / binHz));
+    const auto lastBin = static_cast<std::size_t>(std::floor(maxHz / binHz));
+    if (firstBin > lastBin)
     {
-        throw std::invalid_argument("peak frequency: the range must lie in (0, Nyquist) and hold "
-                                    "a bin");
+        throw std::invalid_argument("peak frequency: the range must hold a bin");
     }
 
     std::vector<std::complex<double>> spectrum(size);
