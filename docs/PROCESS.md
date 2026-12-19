@@ -237,7 +237,7 @@
 
 - Date: 2026-12-19
 - Commits: 6b4a537..the commit that adds this entry
-- Usage: to be filled in by the author (ccusage; the agent cannot read the session logs from its sandbox).
+- Usage: 32,126,674 tokens, $15.72 (ccusage output saved by the author on 2026-12-19 at about 16:05 UTC; 4 sessions: f4afd104 with 7,836,556 tokens and $4.41, block 1; 64aef7a1 with 16,633,480 and $7.15, block 2; f6392759 with 6,577,927 and $3.26, block 3 and the close; 662deec2 with 1,078,711 and $0.89, the review fix). Attribution by each session's last activity against the commit times: ccusage gives no start times. Not attributed: session 48c1206c grew by 13,811,799 tokens and $4.61 after the slice 1 snapshot (last activity 2026-12-18 17:32 UTC); it holds the slice 1 tail (3cdf0d9, cce3683) and work on 2026-12-18 before slice 2's first commit, and ccusage cannot split it. The reviewers run on Sonnet (`.claude/agents/`) and Sonnet appears in these sessions ($0.48), so ccusage appears to include subagent usage.
 - Acceptance criteria introduced (SPEC 4.9): B2, B9 (decorrelation, now with an absolute bound), B10 (RT60 half) and S4 pass, automated, each proven by mutation. The B5 half of B10 waits for Shimmer (slice 3). Earlier ones stay green (B1, B6 at -20 dBFS, B8, B9 layouts, B11, P2, H1, H2, S1, S2, S3, S5, S6, S7). Last run: lint OK, 118/118 tests, pluginval OK (debug and rtsan). Manual: the listening checks under Pending.
 - Measured: RT60 about 11 % short of int_decay at every Space anchor (linear interpolation dulls the highs on every trip); within 1 % across 44.1 to 96 kHz; wet left/right correlation -0.001 to 0.072; S4 tail at -205, -139 and -128 dBFS at Space 0, 0.5 and 1.
 - Spec issues found: "mutually prime" line lengths cannot hold once lengths scale (SPEC 1.3 reworded); B6 at full scale saturates the wet limiter until auto gain (SPEC B6 reworded); B9 accepted an inverted right channel (SPEC B9 reworded); the SPEC 1.3 "gently" wording for the size glide (pending).
@@ -295,7 +295,8 @@
 
 - Date: 2026-12-19
 - Commits: 2c7f0c6..the commit that adds this entry
-- Usage: to be filled in by the author (ccusage; the agent cannot read the session logs from its sandbox).
+- Usage: 15,589,872 tokens, $10.18 (same ccusage output; 1 session, 700d10e4, from the slice plan at 07:10 UTC to the close at 15:46 UTC; 14.8 M of its tokens are cache reads). Counted up to the close: this session went on afterwards to fill in these usage lines. Sonnet, used by the reviewers, accounts for $0.37.
+- Slices 0 to 3, tokens and cost as recorded at each close: 44.1 M, $23.06; 47.6 M, $19.93; 32.1 M, $15.72 (plus 13.8 M, $4.61 not attributed between slices 1 and 2); 15.6 M, $10.18. Each slice has cost less than the one before; slice 3 ran in a single session.
 - Acceptance criteria introduced (SPEC 4.9, as reworded in this slice): B5 and B10 (pitch) on the isolated shifter pass, automated. B5 is proven by mutation (no alignment, span not scaled, least correlated lag, base lag ignoring the other tap); B10 (pitch) has no proving mutation at component level, by decision, on the condition that the render-level B10 (pitch) in slice 4 is proven by mutation. Earlier criteria stay green. Last run: lint OK, 133/133 tests, pluginval OK (debug and rtsan). Manual: the listening checks under Pending (the slice 4 chord check, the slice 6 Space glide item).
 - Measured: B5 440.003 and 329.603 Hz at 48 kHz; B10 (pitch) within 0.02 % at 44.1 to 96 kHz. Prototypes (numpy): see Pending.
 - Spec issues found: B5 at ±1 % cannot hold for the plain two-grain shifter (main peak 445 and 320 Hz); B5 and B10 (pitch) were written for the whole plugin but the shifter is tested alone in this slice (SPEC 4.9 reworded).
