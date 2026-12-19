@@ -289,12 +289,15 @@ TEST_CASE("Peak frequency: the louder of two sines wins", "[unit][render]")
                WithinRel(440.0, 0.001));
 }
 
-TEST_CASE("Peak frequency: only the range is searched", "[unit][render]")
+TEST_CASE("Peak frequency: only the range is searched, even next to a much louder sine",
+          "[unit][render]")
 {
+    // The quieter sine is 60 dB down. Without the window, the louder sine
+    // 70 Hz away would leak about -47 dB into the range and win at its edge.
     const auto louder = costalejana::render::sine(sampleRate, 1.0, 329.63);
     const auto quieter = costalejana::render::sine(sampleRate, 1.0, 440.0);
 
-    CHECK_THAT(peakFrequencyHz(mixed(louder, quieter, 0.1f), 0, sampleRate, 400.0, 500.0),
+    CHECK_THAT(peakFrequencyHz(mixed(louder, quieter, 0.001f), 0, sampleRate, 400.0, 500.0),
                WithinRel(440.0, 0.001));
 }
 
