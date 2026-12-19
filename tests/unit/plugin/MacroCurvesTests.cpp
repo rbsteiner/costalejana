@@ -18,10 +18,13 @@ using Catch::Matchers::WithinRel;
 using Catch::Matchers::WithinULP;
 using costalejana::macro::Breakpoint;
 using costalejana::macro::evaluate;
+using costalejana::macro::shimmerToAmount;
 using costalejana::macro::spaceToDecaySeconds;
 using costalejana::macro::spaceToDiffusion;
 using costalejana::macro::spaceToModulationDepthMs;
 using costalejana::macro::spaceToSize;
+using costalejana::macro::toneToHighCutHz;
+using costalejana::macro::toneToLowCutHz;
 
 } // namespace
 
@@ -34,19 +37,17 @@ TEST_CASE("Macro curves: Space to decay hits every breakpoint exactly", "[unit][
     }
 }
 
-TEST_CASE("Macro curves: Space to size, diffusion and modulation depth hit every breakpoint",
-          "[unit][macro]")
+TEST_CASE("Macro curves: every other curve hits every breakpoint", "[unit][macro]")
 {
-    const std::array<std::span<const Breakpoint>, 3> curves{
-        spaceToSize,
-        spaceToDiffusion,
-        spaceToModulationDepthMs,
+    const std::array<std::span<const Breakpoint>, 6> curves{
+        spaceToSize,     spaceToDiffusion, spaceToModulationDepthMs,
+        shimmerToAmount, toneToLowCutHz,   toneToHighCutHz,
     };
     for (const auto& curve : curves)
     {
         for (const auto& [macro, value] : curve)
         {
-            INFO("Space " << macro << ", value " << value);
+            INFO("macro " << macro << ", value " << value);
             CHECK_THAT(evaluate(curve, macro), WithinULP(value, 0));
         }
     }
@@ -85,6 +86,28 @@ TEST_CASE("Macro curves: Space to decay never decreases", "[unit][macro]")
         INFO("Space " << space);
         CHECK(decay >= previous);
         previous = decay;
+    }
+}
+
+TEST_CASE("Macro curves: Shimmer and Tone never decrease", "[unit][macro]")
+{
+    constexpr int steps = 1000;
+    const std::array<std::span<const Breakpoint>, 3> curves{
+        shimmerToAmount,
+        toneToLowCutHz,
+        toneToHighCutHz,
+    };
+    for (const auto& curve : curves)
+    {
+        float previous = evaluate(curve, 0.0f);
+        for (int step = 1; step <= steps; ++step)
+        {
+            const float macroValue = static_cast<float>(step) / steps;
+            const float value = evaluate(curve, macroValue);
+            INFO("macro " << macroValue << ", first value " << curve.front().value);
+            CHECK(value >= previous);
+            previous = value;
+        }
     }
 }
 

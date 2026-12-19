@@ -83,9 +83,56 @@ static_assert(
                         { return point.value >= 0.0f && point.value <= deepestModulationMs; }),
     "every depth in spaceToModulationDepthMs must lie in [0, 2] ms");
 
+// Shimmer to int_shimmer_amount: the share of shifted signal in the line that
+// carries the shimmer path (SPEC 1.3).
+inline constexpr std::array shimmerToAmount{
+    Breakpoint{.macro = 0.00f, .value = 0.0f}, // no shimmer at all
+    Breakpoint{.macro = 0.25f, .value = 0.1f}, // a hint of an octave in the tail
+    Breakpoint{.macro = 0.50f, .value = 0.3f}, // clear, still below the reverb
+    Breakpoint{.macro = 0.75f, .value = 0.5f}, // dominant, rising clearly
+    Breakpoint{.macro = 1.00f, .value = 0.8f}, // maximum climb
+};
+
+// Above 1 the crossfade would amplify the line inside the loop.
+static_assert(std::ranges::all_of(shimmerToAmount, [](const Breakpoint& point)
+                                  { return point.value >= 0.0f && point.value <= 1.0f; }),
+              "every amount in shimmerToAmount must lie in [0, 1]");
+
+// Tone to int_tilt_lowcut and int_tilt_highcut, in Hz. Both cutoffs rise
+// together: a dark Tone keeps the lows and cuts the highs, a bright one the
+// reverse.
+inline constexpr std::array toneToLowCutHz{
+    Breakpoint{.macro = 0.00f, .value = 20.0f}, // very dark, muffled
+    Breakpoint{.macro = 0.25f, .value = 40.0f},
+    Breakpoint{.macro = 0.50f, .value = 80.0f}, // neutral
+    Breakpoint{.macro = 0.75f, .value = 180.0f},
+    Breakpoint{.macro = 1.00f, .value = 400.0f}, // very bright, airy
+};
+inline constexpr std::array toneToHighCutHz{
+    Breakpoint{.macro = 0.00f, .value = 1500.0f}, // very dark, muffled
+    Breakpoint{.macro = 0.25f, .value = 4000.0f},
+    Breakpoint{.macro = 0.50f, .value = 8000.0f}, // neutral
+    Breakpoint{.macro = 0.75f, .value = 12000.0f},
+    Breakpoint{.macro = 1.00f, .value = 16000.0f}, // very bright, airy
+};
+
+// The filters need a positive cutoff (dsp::OnePoleFilter).
+static_assert(std::ranges::all_of(toneToLowCutHz,
+                                  [](const Breakpoint& point) { return point.value > 0.0f; }) &&
+                  std::ranges::all_of(toneToHighCutHz,
+                                      [](const Breakpoint& point) { return point.value > 0.0f; }),
+              "every cutoff in toneToLowCutHz and toneToHighCutHz must be positive");
+
 // Fixed internal values (SPEC 2.4): not driven by any macro in v1, tuned once
-// by ear. The others arrive with the slices that use them.
-inline constexpr float modulationRateHz = 0.3f; // int_mod_rate
+// by ear.
+inline constexpr float modulationRateHz = 0.3f;    // int_mod_rate
+inline constexpr float grainMs = 80.0f;            // int_grain_size
+inline constexpr float fixedHighPassHz = 100.0f;   // int_hpf
+inline constexpr float loopSaturationDrive = 0.3f; // int_saturation_drive
+
+static_assert(fixedHighPassHz > 0.0f, "the fixed high-pass needs a positive cutoff");
+static_assert(loopSaturationDrive >= 0.0f && loopSaturationDrive <= 1.0f,
+              "dsp::loopSaturation takes a drive in [0, 1]");
 
 // The curve's value at `macroValue`. The breakpoints must be sorted by macro
 // value, with no two at the same one. Each breakpoint is hit exactly; outside
