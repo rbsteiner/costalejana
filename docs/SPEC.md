@@ -56,7 +56,7 @@ input ---------->+--> sum to mono --> pre-diffusion --> (+) --> FDN tank (8 line
 
 #### Shimmer path (inside the feedback loop)
 - Takes the tank output, pitch-shifts it and feeds it back into the tank input together with the unshifted feedback.
-- Pitch shifter: two-grain delay-line granular shifter with overlapping Hann windows (constant-sum crossfade). Zero latency. Its grainy artefacts are an intended part of the sound (product principle 1).
+- Pitch shifter: two-grain delay-line granular shifter with overlapping Hann windows (constant-sum crossfade) and phase-aligned grain restarts. A grain lasts the same time whatever the interval. When a grain restarts, its starting delay is moved later by 0 to 15 ms (*indicative*), to the offset where the recent input best matches itself (normalised cross-correlation over 10 ms, *indicative*) at the distance the two grains will have, so the crossfade joins two copies in phase and a steady tone keeps its exact pitch. The search runs during the half grain before each restart, a fixed number of offsets per sample, so it never causes a burst of CPU. No reported latency: the 0 to 15 ms variable delay applies to the shifted signal only, and the dry path is untouched. Grainy artefacts on changing material are an intended part of the sound (product principle 1); a warble or a detuned pitch on a steady tone is not (author's listening check, 2026-12-19).
 - *Indicative* grain size: 50 to 100 ms.
 - Interval modes:
   - Octave: one voice at +12 semitones.
@@ -109,7 +109,7 @@ The dry signal is unaffected by Freeze: the musician can keep playing over the f
 | # | Decision | Rationale | Alternatives kept for later |
 |---|---|---|---|
 | D1 | FDN tank (8 lines, Hadamard) | Lossless at unity gain, so Freeze is stable by construction; Space scales cleanly from room to infinite | Dattorro plate (see experiments) |
-| D2 | Two-grain granular pitch shifter | Zero latency, cheap, works on chords; grainy character is desired | Phase vocoder, PSOLA |
+| D2 | Two-grain granular pitch shifter with phase-aligned grain restarts | No reported latency, cheap, keeps the exact pitch of steady tones; chords still wobble somewhat (known limitation, decided in slice 4). The plain two-grain shifter warbled and sounded out of tune (rejected by ear, 2026-12-19) | Phase vocoder (prototyped 2026-12-19, rejected by ear), PSOLA |
 | D3 | Shimmer inside the feedback loop | Intervals accumulate over time, which is the core of the shimmer sound | Shimmer as a parallel path (no accumulation) |
 | D4 | Freeze holds still (shimmer out of loop) | Matches the product: Freeze holds the current pad | Endless rising freeze |
 | D5 | Mono-to-stereo wet path | Width comes from decorrelated taps; half the CPU of true stereo; standard for pad-oriented reverbs | True stereo-to-stereo (see experiments) |
