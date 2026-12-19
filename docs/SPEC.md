@@ -398,8 +398,8 @@ A slice is done when:
 | 0. Walking skeleton | Pass-through plugin with the six user parameters (2.2) declared but without DSP effect (output is always dry, Mix ignored), build, test harness, CI, pluginval, loads in Live | B1, B8, B9 (layouts only), B11, P2, H1, H2, H3, S1, S7 |
 | 1. Delay line + feedback | Basic loop with smoothing, soft limiter on the wet output | B6, S2, S3 (basic), S5, S6 (basic: zero-mean inputs only, until the DC blocker) |
 | 2. Pre-diffusion + FDN tank | The reverb itself | B2, B9 (decorrelation), B10 (RT60), S4 |
-| 3. Pitch shifter | Grain shifter, tested alone | B5, B10 (pitch) |
-| 4. Shimmer loop + loop chain | Shifter in the loop, HPF, Tone, saturation, DC blocker | S3 (full), S6 (full), B7 |
+| 3. Pitch shifter | Grain shifter, tested alone | B5 and B10 (pitch) on the isolated shifter: a 220 Hz sine comes out with its main peak at 440 Hz (ratio 2) or 329.6 Hz (ratio 2^(7/12)) within ±1 %, at every sample rate of B10 |
+| 4. Shimmer loop + loop chain | Shifter in the loop (Octave + Fifth with gain compensation), HPF, Tone, saturation, DC blocker | B5 and B10 (pitch) on the whole processor, all three intervals, B10 (pitch) proven by mutation; S3 (full), S6 (full), B7 |
 | 5. Freeze | Freeze behaviour and transitions | B3, B4 |
 | 6. Macros + dev mode | Macro curves, dev mode, snapshots, tuning sessions | H4, C3 |
 | 7. Polish | Auto gain, final tuning, reference renders | P1, C1, C2 |

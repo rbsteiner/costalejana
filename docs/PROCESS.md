@@ -249,7 +249,7 @@
 ## Slice 3: pitch shifter (running notes)
 
 ### Plan decisions (author, 2026-12-19)
-- B5 and B10 (pitch) are tested on the isolated shifter in this slice (option A). B5 is written for the whole plugin ("with Shimmer above 0, the wet spectrum..."), but the shifter only enters the loop in slice 4. The render-level B5 and B10 tests, and the Octave + Fifth case, move to slice 4. Rejected: wiring the shimmer path in slice 3 (option B), because without the slice 4 HPF and saturation the regenerating loop has no safety net. Needs a SPEC 4.9 change: wording proposed to the author on 2026-12-19 (Pending).
+- B5 and B10 (pitch) are tested on the isolated shifter in this slice (option A). B5 is written for the whole plugin ("with Shimmer above 0, the wet spectrum..."), but the shifter only enters the loop in slice 4. The render-level B5 and B10 tests, and the Octave + Fifth case, move to slice 4. Rejected: wiring the shimmer path in slice 3 (option B), because without the slice 4 HPF and saturation the regenerating loop has no safety net. Needs a SPEC 4.9 change: approved and applied on 2026-12-19.
 - Grain size is the duration of each grain (the window period), the same for every interval. The delay span is `(ratio - 1) x grain`: 80 ms for the octave, about 40 ms for the fifth at the *indicative* 80 ms grain. The value stays indicative and is tuned by ear in slice 6.
 - The peak frequency metric is plain C++ (Hann window, DFT on a frequency grid, parabolic refinement). No new JUCE module (`juce_dsp` rejected).
 - B10 (pitch) at component level has no proving mutation: a delay-line shifter changes pitch through read speed, which does not depend on the sample rate, so no reasonable mutation breaks it. Accepted on one condition: the render-level B10 (pitch) in slice 4 is proven by mutation. The component test says so in a comment.
@@ -266,5 +266,5 @@
 - Not in this slice: the processor (unchanged), the Interval crossfade (B7) and the gain compensation for Octave + Fifth (slice 4).
 
 ### Pending
-- SPEC 4.9 rows for slices 3 and 4 (option A): proposed to the author on 2026-12-19, not applied yet.
+- SPEC 4.9 rows for slices 3 and 4 (option A): proposed to the author on 2026-12-19. Done 2026-12-19: approved as drafted and applied to SPEC 4.9.
 - Slice 4: the render-level B10 (pitch) must be proven by mutation (condition of the decision above).
