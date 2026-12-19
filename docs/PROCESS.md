@@ -338,6 +338,11 @@ One block per session.
   3. feat: first-order filter (low-pass and high-pass; the DC blocker is the same high-pass at a very low frequency), with unit tests: -3 dB at the cutoff, stable while the cutoff moves.
   4. feat: loop saturation, with unit tests: never amplifies, odd, transparent at low level.
   5. feat: shimmer path (low-pass, two voices, interval gains, Shimmer crossfade), with unit tests: amount 0 returns the input, both intervals at the right pitch, folding reduced.
+- Block 1: done 2026-12-19 (3352ad7, fd4aa6d, cdeda6a, 876c945, 3b4faa4, and the commit that adds this line). Notes:
+  - The filter keeps its memory in `double`. In `float`, a 5 Hz high-pass stalled and left 9e-5 of a constant, next to the S6 limit (1e-4): each step was too small to change the memory. Found by the "removes a constant" test; the threshold was not touched.
+  - `ShimmerPath` fixes the two ratios itself and takes the grain in `prepare()`, so neither reaches the shifter from outside per sample. Of the slice 3 review points, block 2 still has to call `prepare()` before `process()`, pass a grain within the SPEC range and keep NaN out of the line.
+  - The interval gains are constants of `ShimmerPath`; their 30 ms ramp belongs to the processor (block 2).
+  - Mutations killed: 7 on the filter, 5 on the saturation, 10 on the shimmer path. Two survived their first run and led to new test cases: a saturation without the small-drive guard (a tiny drive would give silence) and the fifth using the octave's low-pass cutoff (a duller fifth).
 - Block 2, wiring:
   6. feat: `FdnTank` lets the caller process one line before the matrix.
   7. feat: Shimmer and Tone curves and the fixed values in `MacroCurves`.
