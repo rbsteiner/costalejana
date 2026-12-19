@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../dsp/FdnTank.h"
+
 #include <algorithm>
 #include <array>
 #include <span>
@@ -44,11 +46,12 @@ inline constexpr std::array spaceToSize{
     Breakpoint{.macro = 1.00f, .value = 1.00f}, // lines of 100 to 300 ms
 };
 
-// The tank cannot shrink its lines below this (dsp::FdnTank::minimumSize,
-// the int_size range of SPEC 2.3) or stretch them beyond their full size.
-static_assert(std::ranges::all_of(spaceToSize, [](const Breakpoint& point)
-                                  { return point.value >= 0.15f && point.value <= 1.0f; }),
-              "every size in spaceToSize must lie in [0.15, 1]");
+// The tank cannot shrink its lines below its minimum size (the int_size
+// range of SPEC 2.3) or stretch them beyond their full size.
+static_assert(std::ranges::all_of(
+                  spaceToSize, [](const Breakpoint& point)
+                  { return point.value >= dsp::FdnTank::minimumSize && point.value <= 1.0f; }),
+              "every size in spaceToSize must lie in [FdnTank::minimumSize, 1]");
 
 // Space to int_diffusion, the gain of the pre-diffusion allpass filters.
 inline constexpr std::array spaceToDiffusion{
