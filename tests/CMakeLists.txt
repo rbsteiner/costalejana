@@ -13,6 +13,7 @@ add_executable(CostalejanaTests
     unit/dsp/OnePoleFilterTests.cpp
     unit/dsp/ParameterSmootherTests.cpp
     unit/dsp/PitchShifterTests.cpp
+    unit/dsp/ShimmerPathTests.cpp
     unit/dsp/SoftLimiterTests.cpp
     unit/plugin/MacroCurvesTests.cpp
     unit/plugin/ParametersTests.cpp

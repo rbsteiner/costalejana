@@ -70,6 +70,7 @@ target_sources(Costalejana
         src/dsp/ModulationSource.cpp
         src/dsp/PitchShifter.cpp
         src/dsp/PreDiffuser.cpp
+        src/dsp/ShimmerPath.cpp
         src/plugin/MacroCurves.cpp
         src/plugin/Parameters.cpp
         src/plugin/PluginProcessor.cpp
