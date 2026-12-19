@@ -225,3 +225,16 @@ TEST_CASE("B5 (component): a 220 Hz sine comes out an octave or a fifth up, with
     CHECK_THAT(shiftedSinePeakHz(octave, sampleRate), WithinRel(440.0, 0.01));
     CHECK_THAT(shiftedSinePeakHz(fifth, sampleRate), WithinRel(329.6, 0.01));
 }
+
+TEST_CASE("B10 (pitch, component): B5 holds at 44.1, 48, 88.2 and 96 kHz", "[unit][dsp]")
+{
+    // No mutation proves this test, by decision (PROCESS.md, slice 3): the
+    // shifter changes pitch through read speed, which does not depend on the
+    // sample rate once the times are converted, so no reasonable mutation
+    // breaks it here. The render-level B10 (pitch) in slice 4 must be proven
+    // by mutation.
+    const auto rate = GENERATE(44100.0, 48000.0, 88200.0, 96000.0);
+
+    CHECK_THAT(shiftedSinePeakHz(octave, rate), WithinRel(440.0, 0.01));
+    CHECK_THAT(shiftedSinePeakHz(fifth, rate), WithinRel(329.6, 0.01));
+}
