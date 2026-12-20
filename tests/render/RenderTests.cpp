@@ -300,8 +300,10 @@ TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after t
     constexpr double inputSeconds = 2.0;
     constexpr double silenceSeconds = 120.0;
     constexpr double windowSeconds = 0.4;
-    INFO("Space 1, Shimmer 1, Freeze off, Mix 1; 2 s of white noise peaking at -50 dBFS, "
-         "then 120 s of silence; RMS in 400 ms windows");
+    const auto interval = GENERATE(0.0f, 1.0f, 2.0f);
+    INFO("interval " << interval << " (0 Octave, 1 Fifth, 2 Octave + Fifth); Space 1, Shimmer 1, "
+                     << "Freeze off, Mix 1; 2 s of white noise peaking at -50 dBFS, then 120 s of "
+                     << "silence; RMS in 400 ms windows");
 
     auto input =
         costalejana::render::whiteNoise(sampleRate, inputSeconds + silenceSeconds, noiseSeed);
@@ -309,18 +311,20 @@ TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after t
     input.applyGain(0, inputSamples, juce::Decibels::decibelsToGain(-50.0f));
     input.clear(inputSamples, input.getNumSamples() - inputSamples);
 
-    const auto output = renderThroughProcessor(input, {
-                                                          .sampleRate = sampleRate,
-                                                          .blockSizes = BlockSizes::fixed(512),
-                                                          .parameters =
-                                                              {
-                                                                  {.id = "space", .value = 1.0f},
-                                                                  {.id = "shimmer", .value = 1.0f},
-                                                                  {.id = "freeze", .value = 0.0f},
-                                                                  {.id = "mix", .value = 1.0f},
-                                                              },
-                                                          .changes = {},
-                                                      });
+    const auto output =
+        renderThroughProcessor(input, {
+                                          .sampleRate = sampleRate,
+                                          .blockSizes = BlockSizes::fixed(512),
+                                          .parameters =
+                                              {
+                                                  {.id = "space", .value = 1.0f},
+                                                  {.id = "shimmer", .value = 1.0f},
+                                                  {.id = "interval", .value = interval},
+                                                  {.id = "freeze", .value = 0.0f},
+                                                  {.id = "mix", .value = 1.0f},
+                                              },
+                                          .changes = {},
+                                      });
 
     // The reference window starts 2 s after the input stopped.
     const auto referenceWindow =
