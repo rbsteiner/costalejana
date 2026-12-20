@@ -8,7 +8,8 @@ namespace costalejana::dsp
 // The fixed high-pass followed by the Tone tilt, a low cut and a high cut that
 // move together (SPEC 1.3). The same filters run in two places: in the loop
 // chain, where they shape how the tail evolves, and on each wet output, where
-// they set its colour. No stage amplifies, so it is safe inside the loop.
+// they set its colour. No stage adds energy, so it is safe inside the loop,
+// although a filter can raise a peak.
 // Real-time safe.
 class ToneFilter
 {

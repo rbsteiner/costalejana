@@ -143,12 +143,12 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
         filter->reset();
     }
 
-    // Last of the buffers: processBlock takes a prepared tank as the sign that
-    // everything else is prepared too.
     // Kept fractional, so the ratios between the lengths hold at every rate.
     std::array<float, dsp::FdnTank::lineCount> tankLengthsSamples{};
     std::ranges::transform(tankLengthsMs, tankLengthsSamples.begin(), [samplesPerMs](double ms)
                            { return static_cast<float>(ms * samplesPerMs); });
+    // Last of the buffers: processBlock takes a prepared tank as the sign that
+    // everything else is prepared too.
     tank.prepare(tankLengthsSamples, sampleRate,
                  static_cast<float>(macro::deepestModulationMs * samplesPerMs),
                  macro::modulationRateHz);

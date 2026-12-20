@@ -36,7 +36,10 @@ public:
     };
 
     // The interval modes (SPEC 1.3). With both voices on, each one is lowered
-    // so that together they carry the power of one.
+    // so that together they carry the power of one. That holds while the two
+    // are unrelated: fully coherent voices would add up to a gain of 1.41
+    // before the crossfade. No formula rules that out inside the loop; S3
+    // checks that the tail does not grow.
     static constexpr VoiceGains octaveGains{.octave = 1.0f, .fifth = 0.0f};
     static constexpr VoiceGains fifthGains{.octave = 0.0f, .fifth = 1.0f};
     static constexpr VoiceGains octaveAndFifthGains{

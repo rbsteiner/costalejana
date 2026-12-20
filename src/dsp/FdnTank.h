@@ -73,8 +73,8 @@ public:
                                float modulationDepthSamples) noexcept;
 
     // Second half: mixes `feedback` with the matrix and stores it with the
-    // input. Processing a line in between must not amplify it, or the loop may
-    // grow for ever. A NaN or infinite input is fed as 0: it would
+    // input. Processing a line in between must not add energy to it, or the
+    // loop may grow for ever. A NaN or infinite input is fed as 0: it would
     // recirculate for ever.
     void write(float input, std::array<float, lineCount> feedback) noexcept;
 
