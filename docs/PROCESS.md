@@ -372,3 +372,4 @@ One block per session.
   - Static gain from Space and Shimmer, or one that follows the signal. A static one must be recalibrated after each curve change in slice 6.
   - Freeze: moving Space or Shimmer while frozen would change the level of the held pad through auto gain.
   - No acceptance criterion covers auto gain itself.
+- Block 3: the B6 comment in `tests/render/RenderTests.cpp` still says auto gain arrives in slice 7; it is slice 5 since 2026-12-20.
