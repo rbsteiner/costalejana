@@ -20,6 +20,7 @@ using Catch::Matchers::WithinRel;
 using costalejana::render::correlation;
 using costalejana::render::mean;
 using costalejana::render::peakFrequencyHz;
+using costalejana::render::peakLevelDb;
 using costalejana::render::rt60Seconds;
 using costalejana::render::windowedRms;
 
@@ -343,4 +344,32 @@ TEST_CASE("Peak frequency: a range without a bin is rejected", "[unit][render]")
     const auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
 
     CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 440.30, 440.31), std::invalid_argument);
+}
+
+TEST_CASE("Peak level: a sine reads its own level, on or between bins", "[unit][render]")
+{
+    const auto frequencyHz = GENERATE(220.0, 329.63, 440.0, 1000.7, 3333.3);
+    const auto gain = GENERATE(1.0f, 0.1f, 0.001f);
+    INFO(frequencyHz << " Hz at gain " << gain);
+    auto signal = costalejana::render::sine(sampleRate, 1.0, frequencyHz);
+    signal.applyGain(gain);
+
+    CHECK_THAT(peakLevelDb(signal, 0, sampleRate, 50.0, 5000.0),
+               WithinAbs(20.0 * std::log10(static_cast<double>(gain)), 0.1));
+}
+
+TEST_CASE("Peak level: only the range is measured, even next to a much louder sine",
+          "[unit][render]")
+{
+    const auto louder = costalejana::render::sine(sampleRate, 1.0, 329.63);
+    const auto quieter = costalejana::render::sine(sampleRate, 1.0, 440.0);
+
+    CHECK_THAT(peakLevelDb(mixed(louder, quieter, 0.001f), 0, sampleRate, 400.0, 500.0),
+               WithinAbs(-60.0, 0.1));
+}
+
+TEST_CASE("Peak level: a silent channel is rejected", "[unit][render]")
+{
+    CHECK_THROWS_AS(peakLevelDb(constant(1.0, 0.0f), 0, sampleRate, 50.0, 5000.0),
+                    std::invalid_argument);
 }

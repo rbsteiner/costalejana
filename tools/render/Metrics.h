@@ -64,6 +64,11 @@ namespace costalejana::render
 [[nodiscard]] double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel,
                                      double sampleRate, double minHz, double maxHz);
 
+// Level of that same component, in dB relative to a full-scale sine (0 dB for
+// a sine that peaks at 1). Same measurement, same exceptions.
+[[nodiscard]] double peakLevelDb(const juce::AudioBuffer<float>& buffer, int channel,
+                                 double sampleRate, double minHz, double maxHz);
+
 // Click detector settings (SPEC 4.3). The defaults are the indicative values
 // of the SPEC.
 struct ClickDetectorSettings

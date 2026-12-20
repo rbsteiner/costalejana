@@ -342,14 +342,24 @@ float correlation(const juce::AudioBuffer<float>& buffer, int channelA, int chan
     return static_cast<float>(covariance / std::sqrt(varianceA * varianceB));
 }
 
-double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel, double sampleRate,
-                       double minHz, double maxHz)
+namespace
+{
+
+struct SpectralPeak
+{
+    double frequencyHz = 0.0;
+    double levelDb = 0.0;
+};
+
+// Shared by peakFrequencyHz and peakLevelDb, which document it (Metrics.h).
+[[nodiscard]] SpectralPeak strongestPeak(const juce::AudioBuffer<float>& buffer, int channel,
+                                         double sampleRate, double minHz, double maxHz)
 {
     const auto numSamples = buffer.getNumSamples();
     const auto sums = sumsOf(buffer, channel, 0, numSamples);
     if (!std::isfinite(sums.squares) || !(sums.squares > 0.0))
     {
-        throw std::invalid_argument("peak frequency: the channel is silent or not finite");
+        throw std::invalid_argument("spectral peak: the channel is silent or not finite");
     }
 
     // Checked before the casts below: converting NaN, or a value that does not
@@ -357,7 +367,7 @@ double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel, doub
     // reject NaN, and the order check rejects an infinite or huge minimum.
     if (!(minHz > 0.0) || !(maxHz < sampleRate / 2.0) || !(minHz <= maxHz))
     {
-        throw std::invalid_argument("peak frequency: the range must lie in (0, Nyquist)");
+        throw std::invalid_argument("spectral peak: the range must lie in (0, Nyquist)");
     }
 
     // Zero-padding to a power of two only interpolates the spectrum: it does
@@ -368,7 +378,7 @@ double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel, doub
     const auto lastBin = static_cast<std::size_t>(std::floor(maxHz / binHz));
     if (firstBin > lastBin)
     {
-        throw std::invalid_argument("peak frequency: the range must hold a bin");
+        throw std::invalid_argument("spectral peak: the range must hold a bin");
     }
 
     std::vector<std::complex<double>> spectrum(size);
@@ -403,7 +413,30 @@ double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel, doub
     const auto curvature = below - (2.0 * centre) + above;
     const auto offset =
         curvature < 0.0 ? std::clamp(0.5 * (below - above) / curvature, -0.5, 0.5) : 0.0;
-    return (static_cast<double>(strongestBin) + offset) * binHz;
+    const auto vertex =
+        centre + (0.5 * (above - below) * offset) + (0.5 * curvature * offset * offset);
+
+    // A full-scale sine gives its peak bin half the sum of the window, and a
+    // Hann window sums to (numSamples - 1) / 2.
+    const auto fullScale = 20.0 * std::log10((numSamples - 1) / 4.0);
+    return {
+        .frequencyHz = (static_cast<double>(strongestBin) + offset) * binHz,
+        .levelDb = vertex - fullScale,
+    };
+}
+
+} // namespace
+
+double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel, double sampleRate,
+                       double minHz, double maxHz)
+{
+    return strongestPeak(buffer, channel, sampleRate, minHz, maxHz).frequencyHz;
+}
+
+double peakLevelDb(const juce::AudioBuffer<float>& buffer, int channel, double sampleRate,
+                   double minHz, double maxHz)
+{
+    return strongestPeak(buffer, channel, sampleRate, minHz, maxHz).levelDb;
 }
 
 } // namespace costalejana::render
