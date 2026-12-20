@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <array>
@@ -22,6 +23,7 @@
 namespace
 {
 
+using Catch::Matchers::WithinRel;
 using costalejana::render::BlockSizes;
 using costalejana::render::ParameterChange;
 using costalejana::render::ParameterValue;
@@ -656,8 +658,8 @@ TEST_CASE("B9: mono and stereo input give decorrelated wet left and right", "[re
 
 TEST_CASE("B10: the RT60 at 44.1, 88.2 and 96 kHz is within 10 % of the 48 kHz one", "[render]")
 {
-    // The B5 half of B10 (Shimmer pitch at every rate) arrives with Shimmer,
-    // in slice 3. Space 1 is left out: its RT60 only has a lower bound (B2)
+    // The B5 half of B10 (Shimmer pitch at every rate) has its own test below.
+    // Space 1 is left out: its RT60 only has a lower bound (B2)
     // and would need renders of over 90 s at each rate (PROCESS.md, slice 2
     // plan decisions).
     const auto space = GENERATE(0.0f, 0.25f, 0.5f, 0.75f);
@@ -683,6 +685,83 @@ TEST_CASE("B10: the RT60 at 44.1, 88.2 and 96 kHz is within 10 % of the 48 kHz o
         CHECK(rt60 >= 0.9f * referenceRt60);
         CHECK(rt60 <= 1.1f * referenceRt60);
     }
+}
+
+namespace
+{
+
+// The frequencies a 220 Hz tone is shifted to, and how far the measured peak
+// may lie from them (B5).
+constexpr double octaveHz = 440.0;
+constexpr double fifthHz = 329.6;
+constexpr double pitchTolerance = 0.01;
+
+// The strongest frequency within a semitone and a half of `expectedHz`: far
+// wider than the tolerance, so a detuned voice is found off pitch, and narrow
+// enough to leave out every other tone of the loop. The nearest one is the
+// fifth of the fifth (second trip), two semitones above the octave.
+[[nodiscard]] double peakNearHz(const juce::AudioBuffer<float>& output, int channel, double rate,
+                                double expectedHz)
+{
+    constexpr double semitoneAndAHalf = 1.090508; // 2^(1.5/12)
+    return costalejana::render::peakFrequencyHz(
+        output, channel, rate, expectedHz / semitoneAndAHalf, expectedHz * semitoneAndAHalf);
+}
+
+// B5 on the whole processor at one sample rate: a sustained 220 Hz sine, wet
+// only, and the shifted tones its Interval choice must add.
+void checkShimmerPitch(double rate, float interval)
+{
+    constexpr double seconds = 6.0;
+    INFO("interval " << interval << " (0 Octave, 1 Fifth, 2 Octave + Fifth); " << rate
+                     << " Hz; 220 Hz sine at -20 dBFS faded in over 50 ms; Space 0.5, Shimmer 1, "
+                     << "Mix 1; " << seconds << " s");
+    auto input =
+        costalejana::render::fadedIn(costalejana::render::sine(rate, seconds, 220.0), rate, 0.05);
+    input.applyGain(0.1f);
+    const auto output =
+        renderThroughProcessor(input, {
+                                          .sampleRate = rate,
+                                          .blockSizes = BlockSizes::fixed(512),
+                                          .parameters =
+                                              {
+                                                  {.id = "space", .value = 0.5f},
+                                                  {.id = "shimmer", .value = 1.0f},
+                                                  {.id = "interval", .value = interval},
+                                                  {.id = "mix", .value = 1.0f},
+                                              },
+                                          .changes = {},
+                                      });
+
+    const auto hasOctave = interval != 1.0f;
+    const auto hasFifth = interval != 0.0f;
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        INFO("channel " << channel);
+        if (hasOctave)
+        {
+            CHECK_THAT(peakNearHz(output, channel, rate, octaveHz),
+                       WithinRel(octaveHz, pitchTolerance));
+        }
+        if (hasFifth)
+        {
+            CHECK_THAT(peakNearHz(output, channel, rate, fifthHz),
+                       WithinRel(fifthHz, pitchTolerance));
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("B5: Shimmer adds the octave, the fifth or both to a 220 Hz sine, within 1 %", "[render]")
+{
+    checkShimmerPitch(sampleRate, GENERATE(0.0f, 1.0f, 2.0f));
+}
+
+TEST_CASE("B10 (pitch): B5 holds at 44.1, 88.2 and 96 kHz", "[render]")
+{
+    const auto rate = GENERATE(44100.0, 88200.0, 96000.0);
+    checkShimmerPitch(rate, GENERATE(0.0f, 1.0f, 2.0f));
 }
 
 TEST_CASE("S4: after the input stops the output falls below -100 dBFS within 2 x RT60 + 1 s",
