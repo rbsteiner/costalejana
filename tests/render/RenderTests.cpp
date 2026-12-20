@@ -764,6 +764,47 @@ TEST_CASE("B10 (pitch): B5 holds at 44.1, 88.2 and 96 kHz", "[render]")
     checkShimmerPitch(rate, GENERATE(0.0f, 1.0f, 2.0f));
 }
 
+TEST_CASE("B7: changing Interval while sound is playing makes no click", "[render]")
+{
+    // One change per render, after two seconds of steady sound: in a render
+    // with several changes the tones left over from earlier ones hid a hard
+    // jump from the detector. For the same reason the tone is low (110 Hz)
+    // and Space 0 is included: there the detector finds a jump of any of the
+    // six changes (checked by mutation).
+    const auto space = GENERATE(0.0f, 1.0f);
+    const auto [from, to] =
+        GENERATE(std::pair{0.0f, 1.0f}, std::pair{1.0f, 0.0f}, std::pair{0.0f, 2.0f},
+                 std::pair{2.0f, 0.0f}, std::pair{1.0f, 2.0f}, std::pair{2.0f, 1.0f});
+    INFO("interval " << from << " to " << to << " (0 Octave, 1 Fifth, 2 Octave + Fifth) at 2 s; "
+                     << "space " << space << "; 110 Hz sine at -20 dBFS faded in over 50 ms; "
+                     << "Shimmer 1, Mix 1; blocks of 512");
+
+    auto input = costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 3.0, 110.0),
+                                              sampleRate, 0.05);
+    input.applyGain(0.1f);
+    const auto output = renderThroughProcessor(
+        input, {
+                   .sampleRate = sampleRate,
+                   .blockSizes = BlockSizes::fixed(512),
+                   .parameters =
+                       {
+                           {.id = "space", .value = space},
+                           {.id = "shimmer", .value = 1.0f},
+                           {.id = "interval", .value = from},
+                           {.id = "mix", .value = 1.0f},
+                       },
+                   .changes = {{.atSeconds = 2.0, .id = "interval", .value = to}},
+               });
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto clicks = costalejana::render::findClicks(output, channel, sampleRate);
+        INFO("channel " << channel << ": " << clicks.size() << " clicks, first at sample "
+                        << (clicks.empty() ? -1 : clicks.front()));
+        CHECK(clicks.empty());
+    }
+}
+
 TEST_CASE("S4: after the input stops the output falls below -100 dBFS within 2 x RT60 + 1 s",
           "[render]")
 {
