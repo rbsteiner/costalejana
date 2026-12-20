@@ -1,6 +1,7 @@
 #include "plugin/MacroCurves.h"
 #include "plugin/PluginProcessor.h"
 #include "render/Renderer.h"
+#include "render/Signals.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -8,6 +9,8 @@
 #include <algorithm>
 #include <cmath>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -249,6 +252,95 @@ TEST_CASE("Wet path: the reported tail is twice the RT60 Space asks for", "[plug
     const auto expected = 2.0 * static_cast<double>(costalejana::macro::evaluate(
                                     costalejana::macro::spaceToDecaySeconds, spaceValue));
     CHECK(std::abs(processor.getTailLengthSeconds() - expected) <= 1e-6);
+}
+
+namespace
+{
+
+// 2 s of a 220 Hz sine at -20 dBFS, wet only.
+[[nodiscard]] juce::AudioBuffer<float>
+wetSine(std::vector<costalejana::render::ParameterValue> parameters)
+{
+    auto input = costalejana::render::sine(sampleRate, 2.0, 220.0);
+    input.applyGain(0.1f);
+    parameters.push_back({.id = "mix", .value = 1.0f});
+    return costalejana::render::renderThroughProcessor(
+        input, {
+                   .sampleRate = sampleRate,
+                   .blockSizes = costalejana::render::BlockSizes::fixed(blockSize),
+                   .parameters = std::move(parameters),
+                   .changes = {},
+               });
+}
+
+// Energy of the change from each sample to the next: grows with the highs.
+[[nodiscard]] double highFrequencyEnergy(const juce::AudioBuffer<float>& buffer, int channel,
+                                         int end)
+{
+    double energy = 0.0;
+    for (int sample = 1; sample < end; ++sample)
+    {
+        const auto step = static_cast<double>(buffer.getSample(channel, sample) -
+                                              buffer.getSample(channel, sample - 1));
+        energy += step * step;
+    }
+    return energy;
+}
+
+} // namespace
+
+TEST_CASE("Wet path: Shimmer and Interval change the wet signal, and Interval needs Shimmer",
+          "[plugin]")
+{
+    const auto plain = wetSine({{.id = "shimmer", .value = 0.0f}});
+    const auto plainFifth =
+        wetSine({{.id = "shimmer", .value = 0.0f}, {.id = "interval", .value = 1.0f}});
+    const auto octave = wetSine({{.id = "shimmer", .value = 1.0f}});
+    const auto fifth =
+        wetSine({{.id = "shimmer", .value = 1.0f}, {.id = "interval", .value = 1.0f}});
+    const auto both =
+        wetSine({{.id = "shimmer", .value = 1.0f}, {.id = "interval", .value = 2.0f}});
+
+    // About a tenth of the input's peak: far above rounding.
+    constexpr float clearlyDifferent = 0.01f;
+    CHECK(maxDifference(plain, 0, octave, 0) > clearlyDifferent);
+    CHECK(maxDifference(octave, 0, fifth, 0) > clearlyDifferent);
+    CHECK(maxDifference(octave, 0, both, 0) > clearlyDifferent);
+    CHECK(maxDifference(fifth, 0, both, 0) > clearlyDifferent);
+    CHECK(maxDifference(plain, 0, plainFifth, 0) <= 0.0f);
+}
+
+TEST_CASE("Wet path: Tone colours both wet outputs before any trip around the loop", "[plugin]")
+{
+    // At Space 1 nothing that has gone around the loop comes out before twice
+    // the shortest line: until then only the wet output chain has acted.
+    const auto render = [](float toneValue)
+    {
+        auto input = costalejana::render::impulse(sampleRate, 0.2);
+        input.applyGain(impulse);
+        return costalejana::render::renderThroughProcessor(
+            input, {
+                       .sampleRate = sampleRate,
+                       .blockSizes = costalejana::render::BlockSizes::fixed(blockSize),
+                       .parameters =
+                           {
+                               {.id = "mix", .value = 1.0f},
+                               {.id = "space", .value = 1.0f},
+                               {.id = "tone", .value = toneValue},
+                           },
+                       .changes = {},
+                   });
+    };
+    const auto dark = render(0.0f);
+    const auto bright = render(1.0f);
+    const auto beforeFirstReturn = static_cast<int>(1.9 * shortestLineMs / 1000.0 * sampleRate);
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        INFO("channel " << channel);
+        CHECK(highFrequencyEnergy(bright, channel, beforeFirstReturn) >
+              10.0 * highFrequencyEnergy(dark, channel, beforeFirstReturn));
+    }
 }
 
 TEST_CASE("A host that skips prepareToPlay gets its audio back untouched", "[plugin]")

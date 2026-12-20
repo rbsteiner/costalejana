@@ -225,8 +225,6 @@ TEST_CASE("S1: no NaN or Inf over a seeded sweep of the parameter space", "[rend
 TEST_CASE("B6: jumping a float parameter 0 to 1 and back between two blocks makes no click",
           "[render]")
 {
-    // Shimmer and Tone have no effect until slices 3 and 4, so they pass
-    // trivially for now.
     const auto* jumping = GENERATE("space", "shimmer", "tone", "mix");
     INFO("jumping " << jumping << "; 220 Hz sine at -20 dBFS faded in over 50 ms; blocks of 512");
 
@@ -358,18 +356,23 @@ TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after t
 
 TEST_CASE("S6 (basic): the output mean over 10 s stays below 1e-4", "[render]")
 {
-    // Zero-mean inputs only until the DC blocker (slice 4). The sine is faded
-    // in: an abrupt start carries DC that the loop amplifies (PROCESS.md,
-    // slice 1 plan decisions).
+    // Zero-mean inputs only; a constant input comes with S6 (full). The sine
+    // is faded in: an abrupt start carries DC that the loop amplifies
+    // (PROCESS.md, slice 1 plan decisions).
+    // At -20 dBFS until auto gain: a sustained full-scale tone saturates the
+    // wet limiter, which turns an asymmetric wave (a tone plus its octave)
+    // into a constant (PROCESS.md, slice 4 pending).
+    constexpr float level = 0.1f;
     const auto space = GENERATE(0.0f, 0.5f, 1.0f);
     const auto useSine = GENERATE(true, false);
     INFO("space " << space << "; Mix 1; "
-                  << (useSine ? "220 Hz sine faded in over 50 ms" : "silence") << "; 10 s");
+                  << (useSine ? "220 Hz sine at -20 dBFS faded in over 50 ms" : "silence")
+                  << "; 10 s");
 
-    const auto input =
-        useSine ? costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 10.0, 220.0),
-                                               sampleRate, 0.05)
-                : costalejana::render::silence(sampleRate, 10.0);
+    auto input = useSine ? costalejana::render::fadedIn(
+                               costalejana::render::sine(sampleRate, 10.0, 220.0), sampleRate, 0.05)
+                         : costalejana::render::silence(sampleRate, 10.0);
+    input.applyGain(level);
     const auto output = renderThroughProcessor(
         input, {
                    .sampleRate = sampleRate,
@@ -521,13 +524,20 @@ TEST_CASE("One NaN in the input does not poison the wet signal", "[render]")
                                               sampleRate, 0.05);
     input.setSample(0, badSample, std::numeric_limits<float>::quiet_NaN());
 
-    auto output = renderThroughProcessor(
-        input, {
-                   .sampleRate = sampleRate,
-                   .blockSizes = BlockSizes::fixed(512),
-                   .parameters = {{.id = "mix", .value = 1.0f}, {.id = "space", .value = 1.0f}},
-                   .changes = {},
-               });
+    auto output =
+        renderThroughProcessor(input, {
+                                          .sampleRate = sampleRate,
+                                          .blockSizes = BlockSizes::fixed(512),
+                                          .parameters =
+                                              {
+                                                  {.id = "mix", .value = 1.0f},
+                                                  {.id = "space", .value = 1.0f},
+                                                  // Both voices on, so the shifted path is covered.
+                                                  {.id = "shimmer", .value = 1.0f},
+                                                  {.id = "interval", .value = 2.0f},
+                                              },
+                                          .changes = {},
+                                      });
 
     const juce::AudioBuffer<float> afterBadSample(
         output.getArrayOfWritePointers(), 2, badSample + 1, output.getNumSamples() - badSample - 1);

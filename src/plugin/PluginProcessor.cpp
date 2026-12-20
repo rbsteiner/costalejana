@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "../dsp/LoopSaturation.h"
+#include "../dsp/PitchShifter.h"
 #include "../dsp/SoftLimiter.h"
 #include "MacroCurves.h"
 #include "Parameters.h"
@@ -7,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <numbers>
 #include <span>
@@ -32,7 +35,20 @@ constexpr std::array<double, dsp::FdnTank::lineCount> tankLengthsMs{
     99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708, 300.0208,
 };
 
-// Ramp time of Space and Mix (SPEC 1.5; indicative, tuned by ear).
+// The tank line that carries the shimmer path and the loop chain: the
+// shortest (SPEC 1.3).
+constexpr std::size_t shimmerLine = 0;
+
+// Phase alignment of the pitch shifter (SPEC 1.3, indicative): how far a grain
+// restart may move, and how much input it compares to choose where.
+constexpr double grainSearchMs = 15.0;
+constexpr double grainComparisonMs = 10.0;
+
+// Cutoff of the loop's DC blocker (SPEC 1.3, indicative).
+constexpr float dcBlockerHz = 5.0f;
+
+// Ramp time of every parameter but int_size (SPEC 1.5; indicative, tuned by
+// ear), the voice gains of Interval included.
 constexpr double smoothingSeconds = 0.030;
 
 // Ramp time of int_size (SPEC 1.3; indicative): slow enough that a Space
@@ -51,6 +67,30 @@ constexpr float halfPi = std::numbers::pi_v<float> * 0.5f;
     return macro::evaluate(macro::spaceToSize, spaceValue);
 }
 
+// The voice gains of an Interval choice, in the order the parameter lists them
+// (Parameters.cpp).
+[[nodiscard]] dsp::ShimmerPath::VoiceGains voiceGainsFor(float intervalValue) noexcept
+{
+    switch (static_cast<int>(intervalValue))
+    {
+    case 1:
+        return dsp::ShimmerPath::fifthGains;
+    case 2:
+        return dsp::ShimmerPath::octaveAndFifthGains;
+    default:
+        return dsp::ShimmerPath::octaveGains;
+    }
+}
+
+// The live value of a parameter, readable on the audio thread.
+[[nodiscard]] std::atomic<float>* rawValueOf(const juce::AudioProcessorValueTreeState& state,
+                                             const char* parameterId)
+{
+    auto* value = state.getRawParameterValue(parameterId);
+    jassert(value != nullptr);
+    return value;
+}
+
 [[nodiscard]] int rampSamplesFor(double seconds, double sampleRate)
 {
     return static_cast<int>(std::lround(seconds * sampleRate));
@@ -63,11 +103,12 @@ PluginProcessor::PluginProcessor()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameterState(*this, nullptr, "Costalejana", parameters::createLayout()),
-      space(parameterState.getRawParameterValue(parameters::id::space)),
-      mix(parameterState.getRawParameterValue(parameters::id::mix))
+      space(rawValueOf(parameterState, parameters::id::space)),
+      shimmer(rawValueOf(parameterState, parameters::id::shimmer)),
+      tone(rawValueOf(parameterState, parameters::id::tone)),
+      mix(rawValueOf(parameterState, parameters::id::mix)),
+      interval(rawValueOf(parameterState, parameters::id::interval))
 {
-    jassert(space != nullptr);
-    jassert(mix != nullptr);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
@@ -85,6 +126,25 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
                            });
     preDiffuser.prepare(preDiffusionSamples);
 
+    // The shifter sets a floor for the grain. Only a sample rate far below the
+    // supported ones (SPEC 1.5) reaches it.
+    shimmerPath.prepare(
+        std::max(static_cast<float>(macro::grainMs * samplesPerMs),
+                 dsp::PitchShifter::minimumGrainSamples),
+        static_cast<std::size_t>(std::lround(grainSearchMs * samplesPerMs)),
+        static_cast<std::size_t>(std::max(std::lround(grainComparisonMs * samplesPerMs), 1L)));
+
+    const auto rate = static_cast<float>(sampleRate);
+    dcBlockerCoefficient = dsp::OnePoleFilter::coefficientFor(dcBlockerHz, rate);
+    fixedHighPassCoefficient = dsp::OnePoleFilter::coefficientFor(macro::fixedHighPassHz, rate);
+    loopDcBlocker.reset();
+    for (auto* filter : {&loopToneFilter, &leftToneFilter, &rightToneFilter})
+    {
+        filter->reset();
+    }
+
+    // Last of the buffers: processBlock takes a prepared tank as the sign that
+    // everything else is prepared too.
     // Kept fractional, so the ratios between the lengths hold at every rate.
     std::array<float, dsp::FdnTank::lineCount> tankLengthsSamples{};
     std::ranges::transform(tankLengthsMs, tankLengthsSamples.begin(), [samplesPerMs](double ms)
@@ -96,13 +156,14 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
 
     // Parameters set before playback (a restored session) apply at once,
     // without a ramp from the defaults.
+    updateSmootherTargets();
     const auto rampSamples = rampSamplesFor(smoothingSeconds, sampleRate);
-    spaceLevel.reset(rampSamples);
-    spaceLevel.setCurrentAndTargetValue(space->load());
+    for (auto* smoother :
+         {&spaceLevel, &shimmerLevel, &toneLevel, &mixLevel, &octaveGain, &fifthGain})
+    {
+        smoother->reset(rampSamples);
+    }
     sizeLevel.reset(rampSamplesFor(sizeSmoothingSeconds, sampleRate));
-    sizeLevel.setCurrentAndTargetValue(sizeFor(space->load()));
-    mixLevel.reset(rampSamples);
-    mixLevel.setCurrentAndTargetValue(mix->load());
 }
 
 void PluginProcessor::releaseResources() {}
@@ -115,6 +176,70 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 
     return output == juce::AudioChannelSet::stereo() &&
            (input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo());
+}
+
+void PluginProcessor::updateSmootherTargets() noexcept
+{
+    spaceLevel.setTargetValue(space->load());
+    sizeLevel.setTargetValue(sizeFor(space->load()));
+    shimmerLevel.setTargetValue(shimmer->load());
+    toneLevel.setTargetValue(tone->load());
+    mixLevel.setTargetValue(mix->load());
+    const auto voiceGains = voiceGainsFor(interval->load());
+    octaveGain.setTargetValue(voiceGains.octave);
+    fifthGain.setTargetValue(voiceGains.fifth);
+}
+
+dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
+{
+    const auto sampleRate = static_cast<float>(currentSampleRate);
+
+    // The smoothers can overshoot on a sharp reversal; every value must
+    // stay within its curve's range (positive RT60, diffusion below 1,
+    // size and depth within what the tank was prepared for).
+    const auto spaceNow = std::clamp(spaceLevel.getNextValue(), 0.0f, 1.0f);
+    const auto sizeNow = std::clamp(sizeLevel.getNextValue(), dsp::FdnTank::minimumSize, 1.0f);
+    const auto toneNow = std::clamp(toneLevel.getNextValue(), 0.0f, 1.0f);
+    const auto diffusion = macro::evaluate(macro::spaceToDiffusion, spaceNow);
+    const auto depthSamples =
+        macro::evaluate(macro::spaceToModulationDepthMs, spaceNow) * sampleRate / 1000.0f;
+    const dsp::ToneFilter::Coefficients toneCoefficients{
+        .fixedHighPass = fixedHighPassCoefficient,
+        .lowCut = dsp::OnePoleFilter::coefficientFor(
+            macro::evaluate(macro::toneToLowCutHz, toneNow), sampleRate),
+        .highCut = dsp::OnePoleFilter::coefficientFor(
+            macro::evaluate(macro::toneToHighCutHz, toneNow), sampleRate),
+    };
+
+    const auto diffused = preDiffuser.process(input, diffusion);
+    auto reading = tank.read(sizeNow, decaySecondsFor(spaceNow), depthSamples);
+    reading.feedback[shimmerLine] =
+        processLoopLine(reading.feedback[shimmerLine], toneCoefficients);
+    tank.write(diffused, reading.feedback);
+
+    return {
+        .left = dsp::softLimiter::process(
+            leftToneFilter.process(reading.output.left, toneCoefficients)),
+        .right = dsp::softLimiter::process(
+            rightToneFilter.process(reading.output.right, toneCoefficients)),
+    };
+}
+
+float PluginProcessor::processLoopLine(
+    float sample, const dsp::ToneFilter::Coefficients& toneCoefficients) noexcept
+{
+    // Clamped like the rest: above 1 the amount or a gain would amplify the
+    // loop.
+    const auto shimmerNow = std::clamp(shimmerLevel.getNextValue(), 0.0f, 1.0f);
+    const dsp::ShimmerPath::VoiceGains voiceGains{
+        .octave = std::clamp(octaveGain.getNextValue(), 0.0f, 1.0f),
+        .fifth = std::clamp(fifthGain.getNextValue(), 0.0f, 1.0f),
+    };
+    const auto shimmered = shimmerPath.process(
+        sample, macro::evaluate(macro::shimmerToAmount, shimmerNow), voiceGains);
+    const auto toned = loopToneFilter.process(shimmered, toneCoefficients);
+    const auto saturated = dsp::loopSaturation::process(toned, macro::loopSaturationDrive);
+    return loopDcBlocker.highPass(saturated, dcBlockerCoefficient);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
@@ -142,10 +267,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
     // Parameters change between blocks; the smoothers spread each change over
     // their ramp time, sample by sample.
-    spaceLevel.setTargetValue(space->load());
-    sizeLevel.setTargetValue(sizeFor(space->load()));
-    mixLevel.setTargetValue(mix->load());
-    const auto samplesPerMs = static_cast<float>(currentSampleRate / 1000.0);
+    updateSmootherTargets();
 
     const auto numSamples = static_cast<std::size_t>(buffer.getNumSamples());
     const std::span left(buffer.getWritePointer(0), numSamples);
@@ -155,21 +277,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         // Sum to mono (SPEC 1.3). Mono input sits in both channels by now,
         // and (x + x) * 0.5 gives back x exactly.
         const auto input = (left[sample] + right[sample]) * 0.5f;
-
-        // The smoothers can overshoot on a sharp reversal; every value must
-        // stay within its curve's range (positive RT60, diffusion below 1,
-        // size and depth within what the tank was prepared for).
-        const auto spaceNow = std::clamp(spaceLevel.getNextValue(), 0.0f, 1.0f);
-        const auto sizeNow = std::clamp(sizeLevel.getNextValue(), dsp::FdnTank::minimumSize, 1.0f);
-        const auto diffusion = macro::evaluate(macro::spaceToDiffusion, spaceNow);
-        const auto depthSamples =
-            macro::evaluate(macro::spaceToModulationDepthMs, spaceNow) * samplesPerMs;
-
-        const auto diffused = preDiffuser.process(input, diffusion);
-        const auto reading = tank.read(sizeNow, decaySecondsFor(spaceNow), depthSamples);
-        tank.write(diffused, reading.feedback);
-        const auto wetLeft = dsp::softLimiter::process(reading.output.left);
-        const auto wetRight = dsp::softLimiter::process(reading.output.right);
+        const auto wet = nextWetSample(input);
 
         // Equal-power crossfade (SPEC 1.3): Mix 0 is dry only, Mix 1 is wet only.
         // The dry gain is cos(mix * pi/2) written as sin((1 - mix) * pi/2): in
@@ -177,8 +285,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         const auto mixNow = std::clamp(mixLevel.getNextValue(), 0.0f, 1.0f);
         const auto dryGain = std::sin((1.0f - mixNow) * halfPi);
         const auto wetGain = std::sin(mixNow * halfPi);
-        left[sample] = (left[sample] * dryGain) + (wetLeft * wetGain);
-        right[sample] = (right[sample] * dryGain) + (wetRight * wetGain);
+        left[sample] = (left[sample] * dryGain) + (wet.left * wetGain);
+        right[sample] = (right[sample] * dryGain) + (wet.right * wetGain);
     }
 }
 
