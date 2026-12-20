@@ -360,32 +360,50 @@ TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after t
     }
 }
 
-TEST_CASE("S6 (basic): the output mean over 10 s stays below 1e-4", "[render]")
+TEST_CASE("S6: the output mean over 10 s stays below 1e-4", "[render]")
 {
-    // Zero-mean inputs only; a constant input comes with S6 (full). The sine
-    // is faded in: an abrupt start carries DC that the loop amplifies
-    // (PROCESS.md, slice 1 plan decisions).
     // At -20 dBFS until auto gain: a sustained full-scale tone saturates the
     // wet limiter, which turns an asymmetric wave (a tone plus its octave)
     // into a constant (PROCESS.md, slice 4 pending).
     constexpr float level = 0.1f;
+    constexpr double seconds = 10.0;
     const auto space = GENERATE(0.0f, 0.5f, 1.0f);
-    const auto useSine = GENERATE(true, false);
-    INFO("space " << space << "; Mix 1; "
-                  << (useSine ? "220 Hz sine at -20 dBFS faded in over 50 ms" : "silence")
-                  << "; 10 s");
+    const std::string signal = GENERATE("sine", "white noise", "constant", "silence");
+    INFO("space " << space << "; " << signal << " peaking at -20 dBFS (the sine is 220 Hz, faded "
+                  << "in over 50 ms; noise seed " << noiseSeed << "); Shimmer 1, Octave + Fifth, "
+                  << "Mix 1; " << seconds << " s");
 
-    auto input = useSine ? costalejana::render::fadedIn(
-                               costalejana::render::sine(sampleRate, 10.0, 220.0), sampleRate, 0.05)
-                         : costalejana::render::silence(sampleRate, 10.0);
+    auto input = costalejana::render::silence(sampleRate, seconds);
+    if (signal == "sine")
+    {
+        // Faded in: an abrupt start carries DC of its own (PROCESS.md, slice 1
+        // plan decisions).
+        input = costalejana::render::fadedIn(costalejana::render::sine(sampleRate, seconds, 220.0),
+                                             sampleRate, 0.05);
+    }
+    else if (signal == "white noise")
+    {
+        input = costalejana::render::whiteNoise(sampleRate, seconds, noiseSeed);
+    }
+    else if (signal == "constant")
+    {
+        juce::FloatVectorOperations::fill(input.getWritePointer(0), 1.0f, input.getNumSamples());
+    }
     input.applyGain(level);
-    const auto output = renderThroughProcessor(
-        input, {
-                   .sampleRate = sampleRate,
-                   .blockSizes = BlockSizes::fixed(512),
-                   .parameters = {{.id = "mix", .value = 1.0f}, {.id = "space", .value = space}},
-                   .changes = {},
-               });
+    const auto output =
+        renderThroughProcessor(input, {
+                                          .sampleRate = sampleRate,
+                                          .blockSizes = BlockSizes::fixed(512),
+                                          .parameters =
+                                              {
+                                                  {.id = "space", .value = space},
+                                                  {.id = "shimmer", .value = 1.0f},
+                                                  // Both voices: the most asymmetric wave.
+                                                  {.id = "interval", .value = 2.0f},
+                                                  {.id = "mix", .value = 1.0f},
+                                              },
+                                          .changes = {},
+                                      });
 
     for (int channel = 0; channel < 2; ++channel)
     {
