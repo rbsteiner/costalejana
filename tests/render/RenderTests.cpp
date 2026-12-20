@@ -633,6 +633,41 @@ TEST_CASE("B2: at Space 1 the measured RT60 is at least 30 s", "[render]")
     }
 }
 
+TEST_CASE("The loop saturates: a louder tone does not come out as a scaled copy", "[render]")
+{
+    // With the wet limiter idle and Shimmer at 0, the loop saturation is the
+    // only stage whose effect depends on the level. Without it, the loud
+    // render is the quiet one scaled, to within about 1e-6 (float rounding).
+    constexpr float quietLevel = 0.001f;
+    constexpr float loudLevel = 0.2f;
+    const auto renderAt = [](float level)
+    {
+        auto input = costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 6.0, 220.0),
+                                                  sampleRate, 0.05);
+        input.applyGain(level);
+        return renderThroughProcessor(input, {
+                                                 .sampleRate = sampleRate,
+                                                 .blockSizes = BlockSizes::fixed(512),
+                                                 .parameters =
+                                                     {
+                                                         {.id = "space", .value = 1.0f},
+                                                         {.id = "shimmer", .value = 0.0f},
+                                                         {.id = "mix", .value = 1.0f},
+                                                     },
+                                                 .changes = {},
+                                             });
+    };
+    auto scaledQuiet = renderAt(quietLevel);
+    scaledQuiet.applyGain(loudLevel / quietLevel);
+    const auto loud = renderAt(loudLevel);
+    requireLimiterIdle(loud);
+
+    const auto peak = loud.getMagnitude(0, loud.getNumSamples());
+    const auto difference = costalejana::render::maxAbsoluteDifference(loud, scaledQuiet);
+    INFO("peak " << peak << ", largest difference " << difference);
+    CHECK(difference > 0.001f * peak);
+}
+
 TEST_CASE("B9: mono and stereo input give decorrelated wet left and right", "[render]")
 {
     const auto space = GENERATE(0.0f, 0.25f, 0.5f, 0.75f, 1.0f);
