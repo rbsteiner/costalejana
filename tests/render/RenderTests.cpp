@@ -753,20 +753,44 @@ constexpr double octaveHz = 440.0;
 constexpr double fifthHz = 329.6;
 constexpr double pitchTolerance = 0.01;
 
-// The strongest frequency within a semitone and a half of `expectedHz`: far
+// How far below the chosen voice the other one must stay (B5). Measured: 43 dB
+// or more when it is silent (what is left is the edge of a tone of the second
+// trip), 26 dB or less when it sounds at a tenth of the chosen one's gain.
+constexpr double absentVoiceDb = 30.0;
+
+// The search range around a shifted tone, a semitone and a half either way: far
 // wider than the tolerance, so a detuned voice is found off pitch, and narrow
 // enough to leave out every other tone of the loop. The nearest one is the
 // fifth of the fifth (second trip), two semitones above the octave.
+constexpr double semitoneAndAHalf = 1.090508; // 2^(1.5/12)
+
 [[nodiscard]] double peakNearHz(const juce::AudioBuffer<float>& output, int channel, double rate,
                                 double expectedHz)
 {
-    constexpr double semitoneAndAHalf = 1.090508; // 2^(1.5/12)
     return costalejana::render::peakFrequencyHz(
         output, channel, rate, expectedHz / semitoneAndAHalf, expectedHz * semitoneAndAHalf);
 }
 
+[[nodiscard]] double levelNearHz(const juce::AudioBuffer<float>& output, int channel, double rate,
+                                 double expectedHz)
+{
+    return costalejana::render::peakLevelDb(output, channel, rate, expectedHz / semitoneAndAHalf,
+                                            expectedHz * semitoneAndAHalf);
+}
+
+// The voice Interval does not choose, at `otherHz`, must stay far below the
+// chosen one, at `chosenHz`.
+void checkVoiceAbsent(const juce::AudioBuffer<float>& output, int channel, double rate,
+                      double chosenHz, double otherHz)
+{
+    const auto chosenDb = levelNearHz(output, channel, rate, chosenHz);
+    const auto otherDb = levelNearHz(output, channel, rate, otherHz);
+    INFO("chosen voice " << chosenDb << " dB, the other one " << otherDb << " dB");
+    CHECK(otherDb <= chosenDb - absentVoiceDb);
+}
+
 // B5 on the whole processor at one sample rate: a sustained 220 Hz sine, wet
-// only, and the shifted tones its Interval choice must add.
+// only, the shifted tones its Interval choice must add, and the one it must not.
 void checkShimmerPitch(double rate, float interval)
 {
     constexpr double seconds = 6.0;
@@ -804,6 +828,14 @@ void checkShimmerPitch(double rate, float interval)
         {
             CHECK_THAT(peakNearHz(output, channel, rate, fifthHz),
                        WithinRel(fifthHz, pitchTolerance));
+        }
+        if (!hasFifth)
+        {
+            checkVoiceAbsent(output, channel, rate, octaveHz, fifthHz);
+        }
+        if (!hasOctave)
+        {
+            checkVoiceAbsent(output, channel, rate, fifthHz, octaveHz);
         }
     }
 }
