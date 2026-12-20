@@ -368,9 +368,15 @@ One block per session.
   5. fix: `prepareToPlay` ignores a sample rate that is not positive and finite (4). With no valid preparation before, audio passes untouched; with one, it is kept. Mutation: the check removed.
   6. docs: the result, and the SPEC 1.3 (loop stability) and B5 wording approved with this plan.
   - Why 30 dB: distance from the voice that is not chosen to the chosen one, worst channel, measured with a temporary program. Today, 44.1 to 96 kHz: 81.0 dB in Octave, 43.6 dB in Fifth. With the other voice at 0.03 (48 kHz): 24.4 and 33.9 dB. At 0.1: 14.1 and 23.5 dB. 30 dB leaves a margin of 13.6 dB and finds a leak of 0.1 in both modes; 40 dB would also find 0.03 in Fifth, with a margin of only 3.6 dB.
+- Review fixes: done 2026-12-20 (9cde58d, 512d6e9, 5c8333a, cfbb430, 6ac44d7, and the commit that adds this line, which applies the two SPEC texts). Lint OK, 170/170 tests, pluginval OK (debug and rtsan). Notes:
+  - B5: both mutations killed by the new check.
+  - Sample rate: instead of a mutation run, the two new tests were run before the fix existed, in the release build (no asserts), and both failed. In the first one, 0 and NaN already passed there; the infinite and negative rates threw.
+  - Not covered: a finite but absurd rate (1e300) still reaches the buffer sizes. The approved check is "positive and finite".
+  - The reviewers were not run again (once per slice).
 
 ### Agent mistakes
 - The first B7 test chained six changes in one render and passed with the voice gains jumping without a ramp. Found by the mutation, before the commit. Lesson: give each event its own render when the detector compares with the sound around it.
+- The full suite was run on the B5 change before lint, and the hook then blocked the commit (function too complex), which cost one more suite run. Lesson: lint first; it is the cheap check.
 
 ### Pending
 - Listening result (author, 2026-12-19; synthetic chord, wet only, prototype without the low-pass): one shifted line preferred. Two lines have a resonance the author does not like; one line has less shimmer but sounds cleaner, which should keep it from getting muddy as it builds up. The Shimmer amount can be raised in tuning (slice 6) if needed.
@@ -395,6 +401,6 @@ One block per session.
 - B10 (pitch) mutation accepted (author, 2026-12-20): it meets the condition set in slice 3. What it proves: the test catches a hard-coded search length that is too short for the rate, not every hard-coded value.
 - Slice 5, Freeze: a test that proves the loop's DC blocker by mutation (proposed by the agent, 2026-12-20).
 - Review findings (code and security reviewers, 2026-12-20, on 4024171..9e7bed4): no blocker, critical or high. Handling approved by the author on 2026-12-20, as proposed; the four fixes go in their own session:
-  - Review fix session (next): (1, medium) B5 checks that the chosen voices are present, not that the other one is absent, so Octave with the fifth also sounding would pass at render level; (2) "no stage amplifies" holds for power, not peak: with Octave + Fifth, two fully coherent voices would give the line a gain of up to 1.33 at Shimmer 1. Reword the code comments, and propose the SPEC 1.3 wording; (3) the comment "Last of the buffers" in `prepareToPlay` belongs right above `tank.prepare`; (4) `prepareToPlay` does not check the sample rate, and the filters only `assert` it: ignore a rate that is not positive and finite.
+  - Review fix session (done 2026-12-20, see "Review fixes" in the running notes): (1, medium) B5 checks that the chosen voices are present, not that the other one is absent, so Octave with the fifth also sounding would pass at render level; (2) "no stage amplifies" holds for power, not peak: with Octave + Fifth, two fully coherent voices would give the line a gain of up to 1.33 at Shimmer 1. Reword the code comments, and propose the SPEC 1.3 wording; (3) the comment "Last of the buffers" in `prepareToPlay` belongs right above `tank.prepare`; (4) `prepareToPlay` does not check the sample rate, and the filters only `assert` it: ignore a rate that is not positive and finite.
   - Not fixed: a non-finite value already inside the loop would stay there until the next `prepareToPlay`. Non-finite input is blocked at the entrance, and one finite sample of up to 3e38 into the pre-diffuser and tank alone, without the shimmer line, gave no non-finite output in 20 s (sustained huge input not measured). The Interval cast to `int`: JUCE keeps choice parameters in range.
   - P1 (slice 7): the Tone coefficients are computed at every sample (two `tan`), even when Tone does not move.

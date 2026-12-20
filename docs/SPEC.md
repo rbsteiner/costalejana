@@ -77,7 +77,7 @@ In this order:
 3. **Soft saturation**, `tanh(k x) / k` with `k` = `int_saturation_drive` (0 = no saturation). Adds warmth. It never amplifies.
 4. **DC blocker**: first-order high-pass (*indicative:* 5 Hz).
 
-The loop does not rely on the saturation for stability: every line has a decay gain below 1 (Freeze aside), the matrix preserves energy, and no stage of the loop chain amplifies. S3 checks the whole loop.
+The loop does not rely on the saturation for stability: every line has a decay gain below 1 (Freeze aside), the matrix preserves energy, and no stage of the loop chain adds energy, although a filter can raise a peak. The shimmer path is not covered by this argument: the 0.707 gains of Octave + Fifth keep the power only while the two voices are unrelated, and two fully coherent voices would give the line a gain of up to 1.33 at Shimmer 1 (amount 0.8). S3 checks the whole loop.
 
 #### Wet output chain
 In this order, on each channel:
@@ -290,7 +290,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 | B2 | Decay: with Shimmer at 0, measured RT60 is within ±20 % of `int_decay` at Space anchors 0, 0.25, 0.5 and 0.75; at Space 1, RT60 is at least 30 s. | Auto |
 | B3 | Freeze hold: with Freeze on, short-term RMS stays within ±1 dB over 60 s, and spectral centroid drifts less than 10 % (the pad does not keep rising). | Auto |
 | B4 | Freeze engage and release are click-free at Space 0, 0.5 and 1. | Auto (click detector) + Ear |
-| B5 | Shimmer pitch: with a 220 Hz sine input and Shimmer above 0, the wet spectrum shows a peak at 440 Hz (Octave), 329.6 Hz (Fifth) or both (Octave + Fifth), within ±1 % in frequency. | Auto |
+| B5 | Shimmer pitch: with a 220 Hz sine input and Shimmer above 0, the wet spectrum shows a peak at 440 Hz (Octave), 329.6 Hz (Fifth) or both (Octave + Fifth), within ±1 % in frequency. With Octave or Fifth, the peak of the voice that is not chosen is at least 30 dB below the chosen one. | Auto |
 | B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. Until auto gain (slice 5), the input sine is at -20 dBFS: a sustained full-scale tone builds up in the tank at large Space and saturates the wet limiter. | Auto (click detector) |
 | B7 | Changing Interval while sound is playing produces no click. | Auto (click detector) |
 | B8 | Determinism: two renders with the same input, settings and build are bit-identical. | Auto |
