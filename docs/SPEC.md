@@ -279,7 +279,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 | S3 | No runaway: with Space and Shimmer at 1 and Freeze off, after 2 s of white noise peaking at -50 dBFS, the short-term RMS (400 ms windows) never rises more than 1 dB above its level 2 s after the input stopped, over 120 s. The low input level keeps a healthy loop below the wet limiter, so the limiter cannot hide a runaway. | Auto |
 | S4 | With Freeze off, after the input stops, output falls below -100 dBFS within 2 x RT60 of the current setting (plus 1 s margin). | Auto |
 | S5 | Processing silence does not cost more than 1.5 x the time of processing a normal signal (no denormal CPU spikes). Silence is the tail of an impulse decaying into silence at Space 0; the normal signal is white noise. That tail also contains no subnormal values. | Auto |
-| S6 | DC offset: mean of the output over 10 s is below 1e-4. | Auto |
+| S6 | DC offset: mean of the output over 10 s is below 1e-4. Until auto gain (slice 7), the input peaks at -20 dBFS: a sustained full-scale tone saturates the wet limiter, and limiting an asymmetric wave leaves a constant. | Auto |
 | S7 | No allocation, lock or blocking call on the audio thread (RealtimeSanitizer clean in debug renders, if available on the toolchain; see 4.5). | Auto |
 
 ### 3.2 Behaviour (B)
