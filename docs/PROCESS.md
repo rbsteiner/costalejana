@@ -360,6 +360,14 @@ One block per session.
   - S6 (full): sine, white noise, constant and silence at -20 dBFS, Octave + Fifth in the suite; the other intervals and Tone 0 and 1 measured once. Worst mean 4.4e-6. Mutations killed: either wet output unfiltered.
   - The saturation has its own test (a loud render is not a scaled copy of a quiet one), proven by taking it out of the loop.
   - The loop's DC blocker cannot be proven in this slice: without it every test still passes, because the fixed high-pass at 100 Hz already removes the constant, in the loop and on the output. It matters in Freeze, which bypasses that high-pass inside the loop (SPEC 1.4).
+- Review fixes, plan (approved by the author, 2026-12-20; own session; numbers in brackets are the findings under Pending):
+  1. docs: this plan.
+  2. test: a `peakLevelDb` metric, the level of the strongest peak in a frequency range. It shares its work with `peakFrequencyHz`, whose behaviour does not change.
+  3. test: B5 and B10 (pitch) also require the voice that is not chosen to be at least 30 dB below the chosen one (1). Mutations: the other voice sounding at 0.1, in Octave and in Fifth.
+  4. docs: the "does not amplify" comments speak of energy, not peak (2), and "Last of the buffers" moves right above `tank.prepare` (3). No behaviour change.
+  5. fix: `prepareToPlay` ignores a sample rate that is not positive and finite (4). With no valid preparation before, audio passes untouched; with one, it is kept. Mutation: the check removed.
+  6. docs: the result, and the SPEC 1.3 (loop stability) and B5 wording approved with this plan.
+  - Why 30 dB: distance from the voice that is not chosen to the chosen one, worst channel, measured with a temporary program. Today, 44.1 to 96 kHz: 81.0 dB in Octave, 43.6 dB in Fifth. With the other voice at 0.03 (48 kHz): 24.4 and 33.9 dB. At 0.1: 14.1 and 23.5 dB. 30 dB leaves a margin of 13.6 dB and finds a leak of 0.1 in both modes; 40 dB would also find 0.03 in Fifth, with a margin of only 3.6 dB.
 
 ### Agent mistakes
 - The first B7 test chained six changes in one render and passed with the voice gains jumping without a ramp. Found by the mutation, before the commit. Lesson: give each event its own render when the detector compares with the sound around it.
