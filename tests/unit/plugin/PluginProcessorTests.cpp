@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -355,6 +356,69 @@ TEST_CASE("A host that skips prepareToPlay gets its audio back untouched", "[plu
 
     CHECK(maxDifference(buffer, 0, input, 0) <= 0.0f);
     CHECK(maxDifference(buffer, 1, input, 1) <= 0.0f);
+}
+
+namespace
+{
+
+// Sample rates no host should send: the buffers cannot be sized for them.
+[[nodiscard]] double unusableSampleRate()
+{
+    return GENERATE(0.0, -48000.0, std::numeric_limits<double>::quiet_NaN(),
+                    std::numeric_limits<double>::infinity(),
+                    -std::numeric_limits<double>::infinity());
+}
+
+} // namespace
+
+TEST_CASE("An unusable sample rate leaves the processor unprepared: audio passes untouched",
+          "[plugin]")
+{
+    const auto rate = unusableSampleRate();
+    INFO("sample rate " << rate);
+    costalejana::PluginProcessor processor;
+    processor.prepareToPlay(rate, blockSize);
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    fillWithNoise(buffer);
+    const juce::AudioBuffer<float> input(buffer);
+    juce::MidiBuffer midi;
+
+    processor.processBlock(buffer, midi);
+
+    CHECK(maxDifference(buffer, 0, input, 0) <= 0.0f);
+    CHECK(maxDifference(buffer, 1, input, 1) <= 0.0f);
+}
+
+TEST_CASE("An unusable sample rate after a valid one changes nothing", "[plugin]")
+{
+    const auto rate = unusableSampleRate();
+    INFO("sample rate " << rate);
+    costalejana::PluginProcessor processor;
+    costalejana::PluginProcessor undisturbed;
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    juce::AudioBuffer<float> expected(2, blockSize);
+    juce::MidiBuffer midi;
+    prepare(processor, juce::AudioChannelSet::stereo());
+    prepare(undisturbed, juce::AudioChannelSet::stereo());
+
+    // Long enough (0.5 s) for the tank to be sounding when the bad rate comes:
+    // a processor that had cleared it would differ.
+    constexpr int blocksBefore = 47;
+    for (int block = 0; block < blocksBefore; ++block)
+    {
+        fillWithNoise(buffer);
+        fillWithNoise(expected);
+        processor.processBlock(buffer, midi);
+        undisturbed.processBlock(expected, midi);
+    }
+    processor.prepareToPlay(rate, blockSize);
+    fillWithNoise(buffer);
+    fillWithNoise(expected);
+    processor.processBlock(buffer, midi);
+    undisturbed.processBlock(expected, midi);
+
+    CHECK(maxDifference(buffer, 0, expected, 0) <= 0.0f);
+    CHECK(maxDifference(buffer, 1, expected, 1) <= 0.0f);
 }
 
 TEST_CASE("A one-channel buffer against the stereo layout comes back untouched", "[plugin]")

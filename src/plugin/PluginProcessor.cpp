@@ -113,6 +113,14 @@ PluginProcessor::PluginProcessor()
 
 void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
+    // A rate that is not positive and finite gives no buffer size. Ignoring the
+    // call leaves the processor as it was: unprepared, so audio passes
+    // untouched, or prepared for the last valid rate.
+    if (!std::isfinite(sampleRate) || sampleRate <= 0.0)
+    {
+        return;
+    }
+
     // Buffers are sized for this sample rate: a new rate always comes through
     // prepareToPlay again, which sizes them anew.
     const auto samplesPerMs = sampleRate / 1000.0;
