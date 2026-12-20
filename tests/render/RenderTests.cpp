@@ -233,7 +233,7 @@ TEST_CASE("B6: jumping a float parameter 0 to 1 and back between two blocks make
     // At -20 dBFS: a sustained full-scale tone builds up in the tank at the
     // long RT60 of Space 1 until the wet limiter saturates, and its harmonics
     // look like clicks to the detector. B6 is about parameter jumps, not the
-    // limiter; auto gain arrives in slice 7 (PROCESS.md, slice 2 decisions).
+    // limiter; auto gain arrives in slice 5 (PROCESS.md, slice 2 decisions).
     constexpr float level = 0.1f;
     auto input = costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 3.0, 220.0),
                                               sampleRate, 0.05);
@@ -865,7 +865,7 @@ TEST_CASE("B7: changing Interval while sound is playing makes no click", "[rende
 TEST_CASE("S4: after the input stops the output falls below -100 dBFS within 2 x RT60 + 1 s",
           "[render]")
 {
-    // Freeze arrives in slice 6; until then it is off by default.
+    // Freeze arrives in slice 5; until then it is off by default.
     const auto space = GENERATE(0.0f, 0.5f, 1.0f);
     // The RT60 of the current setting is the Space curve's int_decay
     // (SPEC 2.4), the value S4 is written against.

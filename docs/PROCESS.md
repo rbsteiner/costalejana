@@ -352,6 +352,17 @@ One block per session.
   - 7 wiring mutations killed (either output unfiltered, two wrong interval gains, Shimmer or Tone without a ramp, the processed line not written back). Not proven yet, left for block 3: the saturation and the DC blocker really being in the loop, and the ramp of the interval gains (B7).
   - The suite now takes about 520 s per preset (under 2 minutes for debug with pluginval before), since the shifter runs in every render.
 - Block 3, criteria, each proven by mutation: B5 and B10 (pitch) on the whole processor with the three intervals, B7, S3 (full), S6 (full); reviewers; slice close.
+- Block 3, criteria: tests done 2026-12-20, in `tests/render/RenderTests.cpp`. Reviewers run the same day; their findings and the slice close: see Pending. Notes:
+  - B5 and B10 (pitch), Space 0.5 and Shimmer 1: 439.8 to 440.0 Hz and 329.5 to 329.6 Hz over the three intervals and the four rates. 4 mutations killed for B5 (octave 2 % sharp, fifth a tritone, two wrong Interval choices).
+  - B10 (pitch), proving mutation: the shifter's search length hard-coded to 240 samples (5 ms at 48 kHz). B5 still passes at 48 kHz and B10 fails at other rates (up to 445.1 and 335.0 Hz). It changes the value as well as the conversion: the real 15 ms hard-coded as 720 samples, the same length converted with the inverse rate, the comparison length hard-coded, and every length in `prepareToPlay` computed for 48 kHz all survive, because 15 ms leaves a wide margin over the 4.5 ms period of 220 Hz.
+  - B7: at least 6 dB below the detector's threshold in the four changes probed (110 and 220 Hz, Space 0, 0.5 and 1). Mutation killed: voice gains without a ramp, found in each of the six changes at Space 0.
+  - S3 (full): the three intervals at Tone 0.5 in the suite; also measured once at Tone 0 and 1. The level never rises above the reference (at best 0.9 dB below it) and is at -133 dBFS RMS or lower 30 s into the render. Mutation killed: shifted voices three times louder. Two survive because the loop stays stable: the loop line doubled after the chain, and a crossfade that keeps the whole unshifted line.
+  - S6 (full): sine, white noise, constant and silence at -20 dBFS, Octave + Fifth in the suite; the other intervals and Tone 0 and 1 measured once. Worst mean 4.4e-6. Mutations killed: either wet output unfiltered.
+  - The saturation has its own test (a loud render is not a scaled copy of a quiet one), proven by taking it out of the loop.
+  - The loop's DC blocker cannot be proven in this slice: without it every test still passes, because the fixed high-pass at 100 Hz already removes the constant, in the loop and on the output. It matters in Freeze, which bypasses that high-pass inside the loop (SPEC 1.4).
+
+### Agent mistakes
+- The first B7 test chained six changes in one render and passed with the voice gains jumping without a ramp. Found by the mutation, before the commit. Lesson: give each event its own render when the detector compares with the sound around it.
 
 ### Pending
 - Listening result (author, 2026-12-19; synthetic chord, wet only, prototype without the low-pass): one shifted line preferred. Two lines have a resonance the author does not like; one line has less shimmer but sounds cleaner, which should keep it from getting muddy as it builds up. The Shimmer amount can be raised in tuning (slice 6) if needed.
@@ -372,4 +383,11 @@ One block per session.
   - Static gain from Space and Shimmer, or one that follows the signal. A static one must be recalibrated after each curve change in slice 6.
   - Freeze: moving Space or Shimmer while frozen would change the level of the held pad through auto gain.
   - No acceptance criterion covers auto gain itself.
-- Block 3: the B6 comment in `tests/render/RenderTests.cpp` still says auto gain arrives in slice 7; it is slice 5 since 2026-12-20.
+- Block 3: the B6 comment in `tests/render/RenderTests.cpp` still says auto gain arrives in slice 7; it is slice 5 since 2026-12-20. Done 2026-12-20, with the same correction for Freeze in the S4 comment.
+- Waiting for the author (2026-12-20): is the B10 (pitch) mutation above enough for the condition set in slice 3?
+- Slice 5, Freeze: a test that proves the loop's DC blocker by mutation (proposed by the agent, 2026-12-20).
+- Review findings (code and security reviewers, 2026-12-20, on 4024171..9e7bed4): no blocker, critical or high. Handling proposed by the agent, waiting for the author:
+  - Fix in a review fix session: (1, medium) B5 checks that the chosen voices are present, not that the other one is absent, so Octave with the fifth also sounding would pass at render level; (2) "no stage amplifies" holds for power, not peak: with Octave + Fifth, two fully coherent voices would give the line a gain of up to 1.33 at Shimmer 1. Reword the code comments, and propose the SPEC 1.3 wording; (3) the comment "Last of the buffers" in `prepareToPlay` belongs right above `tank.prepare`; (4) `prepareToPlay` does not check the sample rate, and the filters only `assert` it: ignore a rate that is not positive and finite.
+  - Not fixed: a non-finite value already inside the loop would stay there until the next `prepareToPlay`. Non-finite input is blocked at the entrance, and one finite sample of up to 3e38 into the pre-diffuser and tank alone, without the shimmer line, gave no non-finite output in 20 s (sustained huge input not measured). The Interval cast to `int`: JUCE keeps choice parameters in range.
+  - P1 (slice 7): the Tone coefficients are computed at every sample (two `tan`), even when Tone does not move.
+  - The B10 (pitch) mutation: the question above.
