@@ -5,7 +5,7 @@
 
 ## 1. Vision
 
-A shimmer reverb with very few controls that washes a sound (a drone, a guitar chord, a synth line) into a pad, and builds new musical material from it by stacking rising intervals.
+A shimmer reverb with very few controls that washes a sound (a drone, a guitar chord, a synth line) into a pad, with rising intervals woven into it as a supporting layer.
 
 It is an instrument for finding sounds, not a surgical mixing tool. Think of a vintage camera lens with odd aberrations that make the picture warm and artistic, rather than a perfectly corrected modern lens.
 
@@ -17,25 +17,26 @@ It is an instrument for finding sounds, not a surgical mixing tool. Think of a v
 
 ## 3. Core use cases
 
-1. **Drone to pad**: a static drone goes in, an evolving pad with rising octaves comes out.
+1. **Drone to pad**: a static drone goes in, an evolving pad comes out, with octaves and fifths rising gently inside it.
 2. **Chord wash**: a guitar chord is played once and blooms into a long harmonic cloud.
 3. **Freeze and play over**: the pad is frozen and the musician keeps playing dry on top of it.
 4. **Hands-on performance**: controls are mapped to a MIDI keyboard (e.g. Arturia) and moved live.
 
 ## 4. Product principles
 
-1. **Character over precision.** Imperfections are allowed and welcome when they are chosen: a slightly grainy pitch shifter, subtle drift, soft saturation in the feedback loop. Unchosen imperfections (clicks, runaway feedback, digital harshness) are bugs.
+1. **Character over precision.** Imperfections are allowed and welcome when they are chosen: a slightly grainy pitch shifter, subtle drift, soft saturation in the feedback loop. Unchosen imperfections (clicks, runaway feedback, digital harshness, a pitch glide when a control moves) are bugs.
 2. **Few controls, each one musical.** A control describes what the musician hears ("Space"), not what the DSP does ("feedback coefficient"). One knob may move several internal parameters.
 3. **Safe by default.** No setting should produce a sound that is dangerous to ears or speakers. The plugin manages its own output level.
 4. **Reproducible.** Any randomness is seeded, so the same settings on the same audio always bounce the same result.
 5. **Dry path untouched.** The dry signal passes through with no latency and no colouring.
+6. **The shimmer supports, never leads.** Its intervals (+7, +12) add musicality and harmonic richness that is felt rather than heard, blended into the reverb with gentle rises and falls over the original audio. Not an orchestra on top of it. A shimmer that sounds metallic, detached or like a separate instrument is a bug.
 
 ## 5. Controls (v1)
 
 | Control | Type | What the musician hears | Internally drives (indicative, defined in SPEC) |
 |---|---|---|---|
 | Space | Knob | From a room to an endless space | size, feedback, diffusion, modulation depth |
-| Shimmer | Knob | How much the rising intervals build up | pitch shifter gain inside the feedback loop |
+| Shimmer | Knob | How much harmonic shimmer blends into the reverb | pitch shifter gain inside the feedback loop |
 | Tone | Knob | Dark to bright | low cut and high cut inside the loop, as a tilt |
 | Mix | Knob | Dry to wet | equal-power dry/wet crossfade |
 | Interval | Selector | Octave / Fifth / Octave + Fifth | pitch shift interval(s) |
