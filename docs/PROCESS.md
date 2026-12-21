@@ -456,6 +456,7 @@ Round B, shimmer (`guitar_chord.wav` and `volca_drone.wav`; Space 0.6, Shimmer 0
 - B5, a 150 ms grain (tests H5).
 - B6, no saturation (tests H6).
 - About 16 files.
+- Round B setup (approved by the author, 2026-12-21): `guitar_chord.wav` and `volca_drone.wav` plus 10 s of silence, no automation; Space 0.60, Shimmer 0.75 (amount 0.5), Octave + Fifth, Mix 0.5, Tone default; no level matching (peak and RMS listed per file). B1 moves only the shimmer path to line 7; the loop chain stays on line 0. B2 feeds the shifter with the tank's mono output, (L + R) / 2, and returns it times g = 0.3 to the input diffusers. B3 keeps the shimmer out of the tank: the shifter, fed with the tank's mono output, has its own loop (4 allpasses and a 100 ms delay, RT60 of about 2 s) and is added to the wet output at the amount. B4 caps the amount at 0.25 (0.156 here) and adds it in parallel, not normalised. B5: 150 ms grain. B6: no loop saturation. Renders done 2026-12-21 (16 files): none clips, RMS within 1 dB of each other, every tail decays. Result pending the author's ear.
 
 Round C, combinations: the two or three best from rounds A and B by the author's ear, with the three recordings and the three intervals.
 
