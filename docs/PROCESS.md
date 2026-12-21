@@ -376,6 +376,7 @@ One block per session.
 
 ### Agent mistakes
 - The first B7 test chained six changes in one render and passed with the voice gains jumping without a ramp. Found by the mutation, before the commit. Lesson: give each event its own render when the detector compares with the sound around it.
+- On 2026-12-21 build/notes/latest.md held an index of the message instead of the full message (CLAUDE.md, workflow rule 8). Found by the author. Lesson: the file is a copy of the whole message, never a summary.
 - The full suite was run on the B5 change before lint, and the hook then blocked the commit (function too complex), which cost one more suite run. Lesson: lint first; it is the cheap check.
 
 ### Pending
@@ -403,8 +404,8 @@ One block per session.
   - The tape-like pitch glide when Space moves is unusable, not acceptable as an aberration (it overrides the SPEC 1.3 wording "an accepted chosen aberration" and the slice 6 tuning item in Slice 3 › Pending). The shimmer may have something similar.
   - The shimmer sounds like a sitar or a monotone synth droning in the background: metallic and detached from the reverb, with no blend. The higher the Shimmer, the more metallic and separate.
   - The reverb on its own is spacious and fine.
-  - Product intent (author): the shimmer is a supporting layer, never the protagonist. Its intervals (+7, +12) add musicality and harmonic richness that is felt rather than heard, blended into the reverb with gentle rises and falls over the original audio. Not an orchestra on top of it. PRODUCT.md wording: proposed to the author on 2026-12-21, approval pending.
-  - Decision (author, 2026-12-21): slice 5 does not start. A sound exploration comes first; the agent proposes hypotheses for the causes and the prototypes to render, approval pending.
+  - Product intent (author): the shimmer is a supporting layer, never the protagonist. Its intervals (+7, +12) add musicality and harmonic richness that is felt rather than heard, blended into the reverb with gentle rises and falls over the original audio. Not an orchestra on top of it. PRODUCT.md wording: approved by the author and applied on 2026-12-21 (sections 1 and 3.1, principles 1 and 6, the Shimmer row).
+  - Decision (author, 2026-12-21): slice 5 does not start. A sound exploration comes first: plan approved, see "Sound exploration after slice 4". Slice 4 stays open until the exploration ends.
   - Rule from now on (author, 2026-12-21): listening uses the author's real audio inside the full reverb, not synthetic signals in isolation. The recordings are in `tests/fixtures/` (guitar_chord.wav, volca_drone.wav, guitar_phrase.wav; stereo, 48 kHz, 24-bit; 0e50208). No reference render for now. Decisions taken by ear on synthetic signals (one shifted line, D7) are open again.
   - Spec issue (agent, 2026-12-21): SPEC 4.3 describes the recorded fixtures as a drone, a guitar chord and a short percussive hit, about 10 s, mono. The recordings are a drone, a chord and a phrase, 18 to 21 s, stereo. A SPEC wording will be proposed.
 - Slice 5, Freeze: a test that proves the loop's DC blocker by mutation (proposed by the agent, 2026-12-20).
@@ -412,3 +413,47 @@ One block per session.
   - Review fix session (done 2026-12-20, see "Review fixes" in the running notes): (1, medium) B5 checks that the chosen voices are present, not that the other one is absent, so Octave with the fifth also sounding would pass at render level; (2) "no stage amplifies" holds for power, not peak: with Octave + Fifth, two fully coherent voices would give the line a gain of up to 1.33 at Shimmer 1. Reword the code comments, and propose the SPEC 1.3 wording; (3) the comment "Last of the buffers" in `prepareToPlay` belongs right above `tank.prepare`; (4) `prepareToPlay` does not check the sample rate, and the filters only `assert` it: ignore a rate that is not positive and finite.
   - Not fixed: a non-finite value already inside the loop would stay there until the next `prepareToPlay`. Non-finite input is blocked at the entrance, and one finite sample of up to 3e38 into the pre-diffuser and tank alone, without the shimmer line, gave no non-finite output in 20 s (sustained huge input not measured). The Interval cast to `int`: JUCE keeps choice parameters in range.
   - P1 (slice 7): the Tone coefficients are computed at every sample (two `tan`), even when Tone does not move.
+
+## Sound exploration after slice 4 (running notes)
+
+### Plan (approved by the author, 2026-12-21)
+Why: the Live listening of slice 4 (Slice 4 › Pending) found a design problem. The Space glide is unusable, and the shimmer sounds metallic and detached instead of blending into the reverb (PRODUCT.md, principle 6). The reverb alone is fine.
+
+Method:
+- Listening uses the author's recordings in `tests/fixtures/` run through the whole processor (rule of 2026-12-21). An isolated render is only a labelled diagnostic.
+- A temporary program outside the repository copies `src/`, applies one variant and renders the recordings through the processor. The WAVs and an index of what each file is go to `build/notes/exploration/` (git-ignored). Nothing is committed but these notes and the results.
+- Each round changes one thing at a time against its baseline. The author decides by ear. One round per session.
+- No reference render for now (`tests/reference/` is not touched).
+
+Hypotheses, Space glide:
+- G1, Doppler. Changing the length of a line that already holds sound reads it faster or slower, which shifts its pitch. A Space move of 0.05 lengthens the longest line by about 12 ms within the 1 s ramp; with the smoothstep ramp the fastest point is about 1.8 %, some 30 cents, and it repeats on every trip around the tank. Smoothing only spreads it over time, which is why even the smallest move is heard.
+- The shimmer travels through the same lines, so it inherits the glide: possibly the "something similar" the author heard in it.
+
+Hypotheses, metallic and detached shimmer:
+- H1, resonator. The shifted signal comes back only through line 0, the shortest (15 to 100 ms) and not modulated. A recirculation that fixed and regular rings like a comb filter.
+- H2, no diffusion. In classic shimmer designs the shifted signal goes back through the input diffusers and is smeared. Here it goes straight into the matrix, so each trip adds a clean, coherent copy: a synth on top of the reverb.
+- H3, it lives as long as the tail. The shifted part decays at the reverb's RT60 (60 s at Space 1), so the stacked octaves hold on like a drone. Classic designs give the shimmer its own, shorter feedback. This also conflicts with D3 (accumulation) as the new principle 6 reads: the exploration may change D3, not only values.
+- H4, too much amount. At Shimmer 1, 80 % of the line is replaced by shifted signal: the shimmer becomes the protagonist.
+- H5, the shifter. With an 80 ms grain and real chords, each grain restart adds a buzz that can sound like a sitar.
+- H6, saturation. The loop saturation adds harmonics to the shifted copies on every trip, which adds buzz.
+
+Round A, Space glide (`guitar_phrase.wav`, Space automated: a small move of 0.05 and a medium one of 0.25):
+- A0, baseline: the current code.
+- A1, Space does not change the line lengths (tests G1: if the glide goes, the line length is the cause).
+- A2, size range narrowed to 0.7 to 1 (tests whether a smaller glide is acceptable while Space still changes the size).
+- A3, crossfade of about 300 ms between two tanks when the size changes (tests a glide-free size change; doubles the tank's CPU and complicates Freeze).
+
+Round B, shimmer (`guitar_chord.wav` and `volca_drone.wav`; Space 0.6, Shimmer 0.75, Octave + Fifth, Mix 0.5, the insert use):
+- Control: Shimmer 0, everything else equal (the plain reverb, to judge "felt rather than heard" against it).
+- B0, baseline: the current code.
+- B1, the shimmer on a long, modulated line (tests H1).
+- B2, classic shimmer: the shifter fed from the reverb's output, its result returned through the input diffusers (tests H2).
+- B3, B2 with its own feedback, shorter than the tail's (tests H3).
+- B4, an amount of at most 25 %, added in parallel instead of replacing part of the line (tests H4).
+- B5, a 150 ms grain (tests H5).
+- B6, no saturation (tests H6).
+- About 16 files.
+
+Round C, combinations: the two or three best from rounds A and B by the author's ear, with the three recordings and the three intervals.
+
+After the exploration: the SPEC, D3 and D7 wording the results call for, proposed to the author; then slice 4 closes and slice 5 is planned again. Also pending: the SPEC 4.3 description of the recorded fixtures (Slice 4 › Pending).
