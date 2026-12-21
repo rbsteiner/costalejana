@@ -443,6 +443,8 @@ Round A, Space glide (`guitar_phrase.wav`, Space automated: a small move of 0.05
 - A2, size range narrowed to 0.7 to 1 (tests whether a smaller glide is acceptable while Space still changes the size).
 - A3, crossfade of about 300 ms between two tanks when the size changes (tests a glide-free size change; doubles the tank's CPU and complicates Freeze).
 - Round A setup (author, 2026-12-21): Shimmer 0, to isolate the glide from round B; Space 0.60 and Mix 0.5; one Space move per file, dragged over 0.5 s from 3 s (0.60 to 0.65, and 0.60 to 0.85). A1 holds the size of Space 0.60; A2 maps the size curve linearly onto [0.7, 1]. A3: both tanks always take the input and only one is heard; on a size change the silent one jumps to the new size and fades in over 300 ms (equal power), and changes during a fade wait for it. Renders done 2026-12-21 (8 files); result pending the author's ear.
+- Round A result (author, 2026-12-21, by ear): A1 sounds best, with both the small and the medium move. In A2 the glide is still heard. A3 has artefacts. G1 holds: the glide comes from changing the line lengths.
+- Open after round A (agent, 2026-12-21): A1 was only heard at Space 0.60 to 0.85. With the size fixed, Space 0 would keep long lines (about 65 to 195 ms at size 0.65) under an RT60 of 0.8 s, which may sound like sparse echoes instead of a small room. To check in round C at low Space, before any SPEC wording on int_size.
 
 Round B, shimmer (`guitar_chord.wav` and `volca_drone.wav`; Space 0.6, Shimmer 0.75, Octave + Fifth, Mix 0.5, the insert use):
 - Control: Shimmer 0, everything else equal (the plain reverb, to judge "felt rather than heard" against it).
