@@ -70,6 +70,8 @@ No low cut knob: the wet signal always goes through a fixed, internal high-pass 
 - Presets browser (factory presets may be added late in v1 if cheap).
 - Custom GUI artwork: v1 may ship with a minimal or generic interface.
 - AU, AAX, CLAP.
+- A "Clouds" control that enlarges the space at will (candidate for v2). Changing the line lengths live causes a tape-like pitch glide (sound exploration, round A), so it needs another approach, such as a crossfade between two tanks (round A3) without its artefacts.
+- What sets Costalejana apart from a stock reverb such as Ableton's Hybrid Reverb (to define after v1). A product question for the author, starting from the principles in section 4.
 
 ## 9. Success criteria (product level)
 
