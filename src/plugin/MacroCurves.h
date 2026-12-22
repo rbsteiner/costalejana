@@ -20,13 +20,14 @@ struct Breakpoint
     float value = 0.0f; // internal parameter value, in its own unit
 };
 
-// Space to int_decay, the reverb RT60 in seconds. The comments give the
-// intent of each anchor point (SPEC 2.6).
+// Space to int_decay, the reverb RT60 in seconds. Space sets how long the
+// sound rings, not the size of the tank (D8). The comments give the intent of
+// each anchor point (SPEC 2.6).
 inline constexpr std::array spaceToDecaySeconds{
-    Breakpoint{.macro = 0.00f, .value = 0.8f},  // small room, barely a tail
-    Breakpoint{.macro = 0.25f, .value = 2.5f},  // medium room
-    Breakpoint{.macro = 0.50f, .value = 6.0f},  // large hall, long tail
-    Breakpoint{.macro = 0.75f, .value = 15.0f}, // huge space, tail over 10 s
+    Breakpoint{.macro = 0.00f, .value = 0.8f},  // short, barely a tail
+    Breakpoint{.macro = 0.25f, .value = 2.5f},  // a short tail
+    Breakpoint{.macro = 0.50f, .value = 6.0f},  // long tail
+    Breakpoint{.macro = 0.75f, .value = 15.0f}, // very long, tail over 10 s
     Breakpoint{.macro = 1.00f, .value = 60.0f}, // endless, almost frozen
 };
 
@@ -36,22 +37,6 @@ inline constexpr std::array spaceToDecaySeconds{
 static_assert(std::ranges::all_of(spaceToDecaySeconds,
                                   [](const Breakpoint& point) { return point.value > 0.0f; }),
               "every RT60 in spaceToDecaySeconds must be positive");
-
-// Space to int_size, the factor that scales the FDN line lengths (SPEC 1.3).
-inline constexpr std::array spaceToSize{
-    Breakpoint{.macro = 0.00f, .value = 0.15f}, // lines of about 15 to 45 ms
-    Breakpoint{.macro = 0.25f, .value = 0.35f},
-    Breakpoint{.macro = 0.50f, .value = 0.55f},
-    Breakpoint{.macro = 0.75f, .value = 0.80f},
-    Breakpoint{.macro = 1.00f, .value = 1.00f}, // lines of 100 to 300 ms
-};
-
-// The tank cannot shrink its lines below its minimum size (the int_size
-// range of SPEC 2.3) or stretch them beyond their full size.
-static_assert(std::ranges::all_of(
-                  spaceToSize, [](const Breakpoint& point)
-                  { return point.value >= dsp::FdnTank::minimumSize && point.value <= 1.0f; }),
-              "every size in spaceToSize must lie in [FdnTank::minimumSize, 1]");
 
 // Space to int_diffusion, the gain of the pre-diffusion allpass filters.
 inline constexpr std::array spaceToDiffusion{
@@ -127,11 +112,19 @@ static_assert(std::ranges::all_of(toneToLowCutHz,
 
 // Fixed internal values (SPEC 2.4): not driven by any macro in v1, tuned once
 // by ear.
+// int_size, the factor that scales the FDN line lengths: about 65 to 195 ms.
+// Fixed because changing the length of a line that holds sound shifts its
+// pitch (D8).
+inline constexpr float tankSize = 0.65f;
 inline constexpr float modulationRateHz = 0.3f;    // int_mod_rate
 inline constexpr float grainMs = 80.0f;            // int_grain_size
 inline constexpr float fixedHighPassHz = 100.0f;   // int_hpf
 inline constexpr float loopSaturationDrive = 0.3f; // int_saturation_drive
 
+// The tank cannot shrink its lines below its minimum size (the int_size
+// range of SPEC 2.3) or stretch them beyond their full size.
+static_assert(tankSize >= dsp::FdnTank::minimumSize && tankSize <= 1.0f,
+              "tankSize must lie in [FdnTank::minimumSize, 1]");
 static_assert(fixedHighPassHz > 0.0f, "the fixed high-pass needs a positive cutoff");
 static_assert(loopSaturationDrive >= 0.0f && loopSaturationDrive <= 1.0f,
               "dsp::loopSaturation takes a drive in [0, 1]");

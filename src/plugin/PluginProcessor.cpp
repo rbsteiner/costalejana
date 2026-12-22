@@ -47,24 +47,15 @@ constexpr double grainComparisonMs = 10.0;
 // Cutoff of the loop's DC blocker (SPEC 1.3, indicative).
 constexpr float dcBlockerHz = 5.0f;
 
-// Ramp time of every parameter but int_size (SPEC 1.5; indicative, tuned by
-// ear), the voice gains of Interval included.
+// Ramp time of every parameter (SPEC 1.5; indicative, tuned by ear), the
+// voice gains of Interval included.
 constexpr double smoothingSeconds = 0.030;
-
-// Ramp time of int_size (SPEC 1.3; indicative): slow enough that a Space
-// move glides the pitch instead of reading the lines backwards.
-constexpr double sizeSmoothingSeconds = 1.0;
 
 constexpr float halfPi = std::numbers::pi_v<float> * 0.5f;
 
 [[nodiscard]] float decaySecondsFor(float spaceValue) noexcept
 {
     return macro::evaluate(macro::spaceToDecaySeconds, spaceValue);
-}
-
-[[nodiscard]] float sizeFor(float spaceValue) noexcept
-{
-    return macro::evaluate(macro::spaceToSize, spaceValue);
 }
 
 // The voice gains of an Interval choice, in the order the parameter lists them
@@ -171,7 +162,6 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
     {
         smoother->reset(rampSamples);
     }
-    sizeLevel.reset(rampSamplesFor(sizeSmoothingSeconds, sampleRate));
 }
 
 void PluginProcessor::releaseResources() {}
@@ -189,7 +179,6 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 void PluginProcessor::updateSmootherTargets() noexcept
 {
     spaceLevel.setTargetValue(space->load());
-    sizeLevel.setTargetValue(sizeFor(space->load()));
     shimmerLevel.setTargetValue(shimmer->load());
     toneLevel.setTargetValue(tone->load());
     mixLevel.setTargetValue(mix->load());
@@ -204,9 +193,8 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
 
     // The smoothers can overshoot on a sharp reversal; every value must
     // stay within its curve's range (positive RT60, diffusion below 1,
-    // size and depth within what the tank was prepared for).
+    // depth within what the tank was prepared for).
     const auto spaceNow = std::clamp(spaceLevel.getNextValue(), 0.0f, 1.0f);
-    const auto sizeNow = std::clamp(sizeLevel.getNextValue(), dsp::FdnTank::minimumSize, 1.0f);
     const auto toneNow = std::clamp(toneLevel.getNextValue(), 0.0f, 1.0f);
     const auto diffusion = macro::evaluate(macro::spaceToDiffusion, spaceNow);
     const auto depthSamples =
@@ -220,7 +208,7 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     };
 
     const auto diffused = preDiffuser.process(input, diffusion);
-    auto reading = tank.read(sizeNow, decaySecondsFor(spaceNow), depthSamples);
+    auto reading = tank.read(macro::tankSize, decaySecondsFor(spaceNow), depthSamples);
     reading.feedback[shimmerLine] =
         processLoopLine(reading.feedback[shimmerLine], toneCoefficients);
     tank.write(diffused, reading.feedback);

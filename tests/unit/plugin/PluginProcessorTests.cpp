@@ -145,7 +145,8 @@ namespace
 {
 
 // Line 0 of the tank at size 1 (SPEC 1.3), the shortest line and one that is
-// not modulated: no wet signal can come out before it has gone through once.
+// not modulated: no wet signal can come out before it has gone through once,
+// at the size the tank runs at.
 constexpr double shortestLineMs = 99.9792;
 
 // Impulse height: low enough that the wet stays below the limiter's knee
@@ -186,7 +187,8 @@ constexpr float impulse = 0.25f;
 
 } // namespace
 
-TEST_CASE("Wet path: nothing comes out before the shortest line, then both channels carry wet",
+TEST_CASE("Wet path: the first echo arrives after the shortest line at the fixed size, at any "
+          "Space",
           "[plugin]")
 {
     const auto rate = GENERATE(44100.0, 48000.0, 96000.0);
@@ -194,11 +196,14 @@ TEST_CASE("Wet path: nothing comes out before the shortest line, then both chann
     INFO("sample rate " << rate << ", space " << spaceValue);
 
     const auto output = wetImpulseResponse(rate, impulse, impulse, spaceValue, 0.5);
-    // The line is read with interpolation: the first sample it can give is
-    // at the whole part of its length.
-    const auto size = costalejana::macro::evaluate(costalejana::macro::spaceToSize, spaceValue);
-    const auto firstArrival =
-        static_cast<int>(shortestLineMs / 1000.0 * rate * static_cast<double>(size));
+    // The size is fixed (D8): Space must not move the arrival. The line is
+    // read with interpolation, so the first sample it can give is at the
+    // whole part of its length.
+    const auto firstArrival = static_cast<int>(shortestLineMs / 1000.0 * rate *
+                                               static_cast<double>(costalejana::macro::tankSize));
+    // The pre-diffuser passes part of the impulse at once, so the first echo
+    // shows within a millisecond; a longer line would leave it silent.
+    const auto echoWindowEnd = firstArrival + static_cast<int>(rate / 1000.0);
 
     for (int channel = 0; channel < 2; ++channel)
     {
@@ -207,7 +212,7 @@ TEST_CASE("Wet path: nothing comes out before the shortest line, then both chann
         {
             REQUIRE(std::abs(output.getSample(channel, sample)) <= 0.0f);
         }
-        CHECK(energyBetween(output, channel, firstArrival, output.getNumSamples()) > 0.0);
+        CHECK(energyBetween(output, channel, firstArrival, echoWindowEnd) > 0.0);
     }
 }
 

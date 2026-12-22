@@ -15,8 +15,8 @@ namespace costalejana::dsp
 // The mixing spreads every echo over all the lines, which is what turns a
 // handful of echoes into a dense tail.
 //
-// Line lengths scale with `size` (Space) and are read with interpolation, so
-// they can glide. The odd lines (1, 3, 5, 7) also wander slowly around their
+// Line lengths scale with `size` (int_size) and are read with interpolation,
+// so they can glide. The odd lines (1, 3, 5, 7) also wander slowly around their
 // length, each driven by its own seeded noise, so the tank does not ring at
 // fixed resonances. The decay is set as RT60: each line gets the gain that
 // makes a signal travelling through it fall by 60 dB in that time, whatever

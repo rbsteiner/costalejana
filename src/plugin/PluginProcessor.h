@@ -91,10 +91,6 @@ private:
     // Space drives decay, diffusion and modulation depth through their curves,
     // evaluated per sample from this smoothed value.
     dsp::ParameterSmoother spaceLevel;
-    // The line lengths glide much more slowly than everything else: a fast
-    // length change would read the delay lines backwards (PROCESS.md, slice 2
-    // decisions).
-    dsp::ParameterSmoother sizeLevel;
     dsp::ParameterSmoother shimmerLevel;
     dsp::ParameterSmoother toneLevel;
     dsp::ParameterSmoother mixLevel;

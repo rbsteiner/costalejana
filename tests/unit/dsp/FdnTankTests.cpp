@@ -255,7 +255,7 @@ TEST_CASE("FDN tank: sweeping the size keeps the tail finite and decaying", "[un
     constexpr float rt60 = 0.5f;
 
     // One second of noise while the size sweeps down to the minimum and back
-    // up, faster than the 1 s int_size smoother allows (SPEC 1.3).
+    // up, far faster than any tuning move of int_size (SPEC 2.3).
     const auto noise = costalejana::render::whiteNoise(sampleRate, 1.0, 20261218);
     const auto sweepLength = static_cast<std::size_t>(noise.getNumSamples());
     for (std::size_t sample = 0; sample < sweepLength; ++sample)
