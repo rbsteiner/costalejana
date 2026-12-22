@@ -426,7 +426,7 @@ One block per session.
   - Beyond the low end, it loses a lot of clarity: notes pile up in the same place and only the dry arpeggio keeps the musicality.
   - Raising Mix (68 % and up) makes it worse, because the brain loses the anchor for the new notes.
   - Freeze is not implemented yet (slice 5), as expected.
-  - Decision (author, 2026-12-22): before slice 5, a sound exploration round D on `guitar_phrase.wav`, with the drone as a control. One change per prototype against the current build, loudness-matched: (1) shorter decay for low and low-mid frequencies on all lines; (2) a higher low cut on the wet output; (3) pre-delay; (4) ducking (the wet ducks while the input plays and blooms in the gaps); (5) less diffusion or density. Pre-delay or ducking may become a control or be tied to an existing macro: a product decision the author takes by ear. Setup proposed to the author, approval pending.
+  - Decision (author, 2026-12-22): before slice 5, a sound exploration round D on `guitar_phrase.wav`, with the drone as a control. One change per prototype against the current build, loudness-matched: (1) shorter decay for low and low-mid frequencies on all lines; (2) a higher low cut on the wet output; (3) pre-delay; (4) ducking (the wet ducks while the input plays and blooms in the gaps); (5) less diffusion or density. Pre-delay or ducking may become a control or be tied to an existing macro: a product decision the author takes by ear. Setup approved: see "Sound exploration round D (before slice 5)".
 - Slice 5, Freeze: a test that proves the loop's DC blocker by mutation (proposed by the agent, 2026-12-20).
 - Review findings (code and security reviewers, 2026-12-20, on 4024171..9e7bed4): no blocker, critical or high. Handling approved by the author on 2026-12-20, as proposed; the four fixes go in their own session:
   - Review fix session (done 2026-12-20, see "Review fixes" in the running notes): (1, medium) B5 checks that the chosen voices are present, not that the other one is absent, so Octave with the fifth also sounding would pass at render level; (2) "no stage amplifies" holds for power, not peak: with Octave + Fifth, two fully coherent voices would give the line a gain of up to 1.33 at Shimmer 1. Reword the code comments, and propose the SPEC 1.3 wording; (3) the comment "Last of the buffers" in `prepareToPlay` belongs right above `tank.prepare`; (4) `prepareToPlay` does not check the sample rate, and the filters only `assert` it: ignore a rate that is not positive and finite.
@@ -503,3 +503,24 @@ Round C, combinations: the two or three best from rounds A and B by the author's
 - Decision (author, 2026-12-22): the code that the wording calls for goes in a final block of slice 4, in its own session, then /close-slice. Scope: the Space and Shimmer curves in `MacroCurves`, `int_size` fixed at 0.65 and its 1 s smoother removed, and the tests these touch (criterion B2 at Space 0 now has longer lines). The plan of that block is presented and approved before any code.
 
 After the exploration: the SPEC, D3 and D7 wording the results call for, proposed to the author; then slice 4 closes and slice 5 is planned again. Also pending: the SPEC 4.3 description of the recorded fixtures (Slice 4 › Pending).
+
+## Sound exploration round D (before slice 5)
+
+### Plan (approved by the author, 2026-12-22)
+A required step before slice 5 (author, 2026-12-22). Renders in a new session. Problem: the Live listening of the slice 4 build (Slice 4 › Pending, 2026-12-22).
+
+- Diagnosis (agent): 7 of the 8 lines carry no filter, so low and high frequencies decay with the same RT60 as the mids (6 s at Space 0.5, 15 s at 0.75). The fixed 100 Hz high-pass acts only on the shifted line and on the wet output, and it is first order. Hypotheses: the low-end ball comes mostly from the frequency-independent decay (D1); the loss of clarity at high Mix is mostly a matter of time, not spectrum (D4).
+- Author's note: a dark Tone and a long Space are part of the mud heard.
+- Input: `guitar_phrase.wav`, with `volca_drone.wav` as a control. 48 kHz. Every file loudness-matched to D0 at the same setting.
+- Two settings, to tell whether a remedy helps in the extreme case, the normal one, or both:
+  - Extreme (the author's Live setting for the arpeggios): Space 0.79, Shimmer 0.67, Tone 0.34, Mix 81 %, Octave + Fifth.
+  - Moderate: Space 0.5, Shimmer 0.5, Tone 0.5, Mix 50 %, Octave + Fifth.
+- Prototypes, one change each against the current build (D0):
+  - D1a, D1b: shorter decay for low and low-mid frequencies on all 8 lines. A first-order low shelf in each line's decay gain, computed from the line's length so the mid-band RT60 does not change. a: below 250 Hz, RT60 x 0.5. b: below 500 Hz, RT60 x 0.4. Risk: B2 measures a broadband RT60 and is at -16 % at Space 0.75; if D1 is kept and B2 moves past -20 %, whether B2 measures the mid band is a SPEC decision.
+  - D2a, D2b: higher low cut on the wet output, second order. a: 200 Hz. b: 350 Hz. Close to what raising Tone does; it separates "spectrum" from "time". Thins the drone.
+  - D3a, D3b: pre-delay before the pre-diffusion. a: 30 ms. b: 80 ms. Clearer attacks; not expected to reduce the pile-up.
+  - D4a, D4b: ducking of the wet output (not the tank input, so the tail still builds and blooms in the gaps), from an envelope follower on the dry input, attack 10 ms, release 300 ms. a: up to -6 dB. b: up to -12 dB. Risks: audible pumping; on the drone (continuous input) it stays ducked and the loudness matching hides it, which the index will say.
+  - D5a, D5b: less diffusion. a: `int_diffusion` halved. b: pre-diffusion bypassed. Low expectations: the density comes mostly from the tank. Risk of discrete echoes on attacks.
+- 11 files per setting and input. Renders and an index in `build/notes/exploration/roundD/` (git-ignored).
+- Pre-delay or ducking, if kept, may become a control or be tied to an existing macro: a product decision the author takes by ear.
+- If D1 and D4 are not enough (agent): the next question is whether the Space decay curve is too long in its middle, before adding more processing.
