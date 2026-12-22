@@ -319,8 +319,9 @@ TEST_CASE("Wet path: Shimmer and Interval change the wet signal, and Interval ne
 
 TEST_CASE("Wet path: Tone colours both wet outputs before any trip around the loop", "[plugin]")
 {
-    // At Space 1 nothing that has gone around the loop comes out before twice
-    // the shortest line: until then only the wet output chain has acted.
+    // Nothing that has gone around the loop comes out before twice the
+    // shortest line at the tank's real size: until then only the wet output
+    // chain has acted.
     const auto render = [](float toneValue)
     {
         auto input = costalejana::render::impulse(sampleRate, 0.2);
@@ -340,7 +341,9 @@ TEST_CASE("Wet path: Tone colours both wet outputs before any trip around the lo
     };
     const auto dark = render(0.0f);
     const auto bright = render(1.0f);
-    const auto beforeFirstReturn = static_cast<int>(1.9 * shortestLineMs / 1000.0 * sampleRate);
+    const auto beforeFirstReturn =
+        static_cast<int>(1.9 * shortestLineMs / 1000.0 * sampleRate *
+                         static_cast<double>(costalejana::macro::tankSize));
 
     for (int channel = 0; channel < 2; ++channel)
     {
