@@ -84,13 +84,15 @@ static_assert(
     "every depth in spaceToModulationDepthMs must lie in [0, 2] ms");
 
 // Shimmer to int_shimmer_amount: the share of shifted signal in the line that
-// carries the shimmer path (SPEC 1.3).
+// carries the shimmer path (SPEC 1.3). Two thirds of the first curve: more
+// shimmer sounded metallic and detached from the reverb (sound exploration,
+// 2026-12-22).
 inline constexpr std::array shimmerToAmount{
-    Breakpoint{.macro = 0.00f, .value = 0.0f}, // no shimmer at all
-    Breakpoint{.macro = 0.25f, .value = 0.1f}, // a hint of an octave in the tail
-    Breakpoint{.macro = 0.50f, .value = 0.3f}, // clear, still below the reverb
-    Breakpoint{.macro = 0.75f, .value = 0.5f}, // dominant, rising clearly
-    Breakpoint{.macro = 1.00f, .value = 0.8f}, // maximum climb
+    Breakpoint{.macro = 0.00f, .value = 0.0f},   // no shimmer at all
+    Breakpoint{.macro = 0.25f, .value = 0.067f}, // a hint of an octave in the tail
+    Breakpoint{.macro = 0.50f, .value = 0.2f},   // clear, still below the reverb
+    Breakpoint{.macro = 0.75f, .value = 0.333f}, // clearly felt, still under the reverb
+    Breakpoint{.macro = 1.00f, .value = 0.533f}, // most shimmer, still blended
 };
 
 // Above 1 the crossfade would amplify the line inside the loop.
