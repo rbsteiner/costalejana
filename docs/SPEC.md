@@ -83,7 +83,7 @@ The loop does not rely on the saturation for stability: every line has a decay g
 In this order, on each channel:
 1. **High-pass filter, fixed**: same type and cutoff as in the loop chain. All the wet signal goes through it (PRODUCT.md section 5), and it removes DC, which the loop chain only removes from one line.
 2. **Tone tilt**: same filters and cutoffs as in the loop chain. In the loop, Tone shapes how the tail evolves; here it sets the colour of the whole wet signal without shortening the decay.
-3. **Automatic gain compensation**: keeps perceived wet level roughly constant across Space and Shimmer settings.
+3. **Automatic gain compensation**: keeps the wet level roughly constant across Space and Shimmer settings. A static table (data in MacroCurves, like the macro curves), calibrated on the unweighted RMS of the recorded fixtures to a target level chosen by ear; recalibrated whenever a Space or Shimmer curve or the tank changes.
 4. **Soft limiter**: the wet signal never exceeds -0.1 dBFS.
 
 #### Mix
@@ -283,7 +283,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 | S3 | No runaway: with Space and Shimmer at 1 and Freeze off, after 2 s of white noise peaking at -50 dBFS, the short-term RMS (400 ms windows) never rises more than 1 dB above its level 2 s after the input stopped, over 120 s. The low input level keeps a healthy loop below the wet limiter, so the limiter cannot hide a runaway. | Auto |
 | S4 | With Freeze off, after the input stops, output falls below -100 dBFS within 2 x RT60 of the current setting (plus 1 s margin). | Auto |
 | S5 | Processing silence does not cost more than 1.5 x the time of processing a normal signal (no denormal CPU spikes). Silence is the tail of an impulse decaying into silence at Space 0; the normal signal is white noise. That tail also contains no subnormal values. | Auto |
-| S6 | DC offset: mean of the output over 10 s is below 1e-4. Until auto gain (slice 5), the input peaks at -20 dBFS: a sustained full-scale tone saturates the wet limiter, and limiting an asymmetric wave leaves a constant. | Auto |
+| S6 | DC offset: mean of the output over 10 s is below 1e-4, for inputs peaking at -20 dBFS. A sustained full-scale tone is not a realistic input: it saturates the wet limiter, and limiting an asymmetric wave leaves a constant. | Auto |
 | S7 | No allocation, lock or blocking call on the audio thread (RealtimeSanitizer clean in debug renders, if available on the toolchain; see 4.5). | Auto |
 
 ### 3.2 Behaviour (B)
@@ -295,7 +295,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 | B3 | Freeze hold: with Freeze on, the RMS in 2 s windows stays within ±1 dB of the first window over 60 s, and spectral centroid drifts less than 10 % (the pad does not keep rising). | Auto |
 | B4 | Freeze engage and release are click-free at Space 0, 0.5 and 1. | Auto (click detector) + Ear |
 | B5 | Shimmer pitch: with a 220 Hz sine input and Shimmer above 0, the wet spectrum shows a peak at 440 Hz (Octave), 329.6 Hz (Fifth) or both (Octave + Fifth), within ±1 % in frequency. With Octave or Fifth, the peak of the voice that is not chosen is at least 30 dB below the chosen one. | Auto |
-| B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. Until auto gain (slice 5), the input sine is at -20 dBFS: a sustained full-scale tone builds up in the tank at large Space and saturates the wet limiter. | Auto (click detector) |
+| B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. The input sine is at -20 dBFS: a sustained full-scale sine is not a realistic input, and at large Space it builds up in the tank until the wet limiter saturates, whose harmonics the click detector would report. | Auto (click detector) |
 | B7 | Changing Interval while sound is playing produces no click. | Auto (click detector) |
 | B8 | Determinism: two renders with the same input, settings and build are bit-identical. | Auto |
 | B9 | Bus layouts: mono in / stereo out and stereo in / stereo out both work. Wet left and right are decorrelated: the absolute value of the correlation coefficient is below 0.5 for a noise input (a strongly negative correlation would cancel the reverb when summed to mono). | Auto |
@@ -417,6 +417,6 @@ A slice is done when:
 | 2. Pre-diffusion + FDN tank | The reverb itself | B2, B9 (decorrelation), B10 (RT60), S4 |
 | 3. Pitch shifter | Grain shifter, tested alone | B5 and B10 (pitch) on the isolated shifter: a 220 Hz sine comes out with its main peak at 440 Hz (ratio 2) or 329.6 Hz (ratio 2^(7/12)) within ±1 %, at every sample rate of B10 |
 | 4. Shimmer loop + loop chain | Shifter in the loop (Octave + Fifth with gain compensation), HPF, Tone, saturation, DC blocker | B5 and B10 (pitch) on the whole processor, all three intervals, B10 (pitch) proven by mutation; S3 (full), S6 (full), B7 |
-| 5. Auto gain + Freeze | First block: automatic gain compensation (1.3), with B6 and S6 back at 0 dBFS. Then Freeze behaviour and transitions | B6 and S6 at full scale; B3, B4 |
+| 5. Auto gain + Freeze | First block: automatic gain compensation (1.3), at a target wet level chosen by ear on the recorded fixtures. Then Freeze behaviour and transitions | B12; B3, B4 |
 | 6. Macros + dev mode | Macro curves, dev mode, snapshots, tuning sessions; auto gain recalibrated when a Space or Shimmer curve changes | H4, C3 |
 | 7. Polish | Final tuning, reference renders | P1, C1, C2 |

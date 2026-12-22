@@ -635,4 +635,10 @@ One block per session.
   - S6 row: `| S6 | DC offset: mean of the output over 10 s is below 1e-4, for inputs peaking at -20 dBFS. A sustained full-scale tone is not a realistic input: it saturates the wet limiter, and limiting an asymmetric wave leaves a constant. | Auto |`
   - SPEC 4.9, slice 5 row: `| 5. Auto gain + Freeze | First block: automatic gain compensation (1.3), at a target wet level chosen by ear on the recorded fixtures. Then Freeze behaviour and transitions | B12; B3, B4 |`
   - SPEC 1.3, wet output chain, item 3: `3. **Automatic gain compensation**: keeps the wet level roughly constant across Space and Shimmer settings. A static table (data in MacroCurves, like the macro curves), calibrated on the unweighted RMS of the recorded fixtures to a target level chosen by ear; recalibrated whenever a Space or Shimmer curve or the tank changes.`
+- Author's choices (2026-12-22):
+  - Target wet level: L26, a mean wet RMS of -26 dBFS over the three fixtures (block 2 recalibrates the table to it). At the Live setting that is -1.4 dB against today; at Space 0 the gain is positive.
+  - The four texts approved and applied: the B6 and S6 rows (input at -20 dBFS permanently), the SPEC 4.9 slice 5 row and SPEC 1.3 item 3.
+  - Default Mix stays 0.35: at L26 it fits the subtle intent.
+  - Note for a possible public release (author): a higher default Mix may give a better first impression, since users judge a plugin in seconds without touching it. v1 is not a public release (PRODUCT.md section 8), so nothing changes now.
+- Block 2 inputs, all decided: the table recalibrated to -26 dBFS, B12, the B6 and S6 comments in RenderTests (the "until auto gain" wording goes; the -20 dBFS input stays), the Tone test window scaled by `macro::tankSize`.
 
