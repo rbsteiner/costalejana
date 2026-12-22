@@ -52,9 +52,9 @@ input ---------->+--> sum to mono --> pre-diffusion --> (+) --> 8 delay lines --
 - Diffusion amount driven by Space (section 2).
 
 #### FDN tank
-- 8 delay lines whose lengths at size 1 are 99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708 and 300.0208 ms (*indicative*): log-spaced from 100 to 300 ms, each a prime number of samples at 48 kHz (4799 to 14401). "Mutually prime" cannot hold literally once lengths scale with Space and change with the sample rate; scaling keeps the ratios, which is what avoids common periodicities. Lengths are converted to samples at the current sample rate.
+- 8 delay lines whose lengths at size 1 are 99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708 and 300.0208 ms (*indicative*): log-spaced from 100 to 300 ms, each a prime number of samples at 48 kHz (4799 to 14401). "Mutually prime" cannot hold literally once lengths are scaled by int_size and change with the sample rate; scaling keeps the ratios, which is what avoids common periodicities. Lengths are converted to samples at the current sample rate.
 - Mixing matrix: 8x8 Hadamard (orthogonal, normalised). This guarantees energy preservation at unity loop gain, which makes Freeze stable by construction.
-- Delay lengths scale with int_size (Space): at size 0.15 they span about 15 to 45 ms. int_size has its own slow smoother (1 s, *indicative*) so a Space move glides the pitch gently instead of reading backwards (an accepted chosen aberration).
+- Line lengths are fixed: `int_size` is a fixed value (0.65, so the lines span about 65 to 195 ms), and Space does not change it. Changing the length of a line that already holds sound reads it faster or slower and shifts its pitch, a tape-like glide that is unusable by ear (sound exploration, round A, 2026-12-21). Space sets the decay, the diffusion and the modulation depth (D8).
 - Each delay line read with interpolation (needed for modulation).
 - Modulation: slow, smoothed noise (seeded, deterministic) applied to a subset of delay lengths to avoid metallic resonances. Depth driven by Space.
 - Output: two different linear combinations of the 8 lines feed the left and right wet outputs (decorrelated taps).
@@ -77,7 +77,7 @@ In this order:
 3. **Soft saturation**, `tanh(k x) / k` with `k` = `int_saturation_drive` (0 = no saturation). Adds warmth. It never amplifies.
 4. **DC blocker**: first-order high-pass (*indicative:* 5 Hz).
 
-The loop does not rely on the saturation for stability: every line has a decay gain below 1 (Freeze aside), the matrix preserves energy, and no stage of the loop chain adds energy, although a filter can raise a peak. The shimmer path is not covered by this argument: the 0.707 gains of Octave + Fifth keep the power only while the two voices are unrelated, and two fully coherent voices would give the line a gain of up to 1.33 at Shimmer 1 (amount 0.8). S3 checks the whole loop.
+The loop does not rely on the saturation for stability: every line has a decay gain below 1 (Freeze aside), the matrix preserves energy, and no stage of the loop chain adds energy, although a filter can raise a peak. The shimmer path is not covered by this argument: the 0.707 gains of Octave + Fifth keep the power only while the two voices are unrelated, and two fully coherent voices would give the line a gain of up to 1.22 at Shimmer 1 (amount 0.53). S3 checks the whole loop.
 
 #### Wet output chain
 In this order, on each channel:
@@ -119,13 +119,14 @@ The dry signal is unaffected by Freeze: the musician can keep playing over the f
 
 | # | Decision | Rationale | Alternatives kept for later |
 |---|---|---|---|
-| D1 | FDN tank (8 lines, Hadamard) | Lossless at unity gain, so Freeze is stable by construction; Space scales cleanly from room to infinite | Dattorro plate (see experiments) |
+| D1 | FDN tank (8 lines, Hadamard) | Lossless at unity gain, so Freeze is stable by construction; Space goes cleanly from a short decay to an endless one | Dattorro plate (see experiments) |
 | D2 | Two-grain granular pitch shifter with phase-aligned grain restarts | No reported latency, cheap, keeps the exact pitch of steady tones; chords still wobble somewhat (known limitation, decided in slice 4). The plain two-grain shifter warbled and sounded out of tune (rejected by ear, 2026-12-19) | Phase vocoder (prototyped 2026-12-19, rejected by ear), PSOLA |
-| D3 | Shimmer inside the feedback loop | Intervals accumulate over time, which is the core of the shimmer sound | Shimmer as a parallel path (no accumulation) |
+| D3 | Shimmer inside the feedback loop | Intervals build up over time and blend into the tail. Kept after the sound exploration (2026-12-22): the metallic sound came from the amount, not the structure; at the same shimmer level, returning the shifted signal through the input diffusers sounded no different | Shimmer as a parallel path (no accumulation); shifter fed from the tank output and returned through the input diffusers, g = 0.6 x amount (exploration variant B2), if the shimmer leads again on long drones |
 | D4 | Freeze holds still (shimmer out of loop) | Matches the product: Freeze holds the current pad | Endless rising freeze |
 | D5 | Mono-to-stereo wet path | Width comes from decorrelated taps; half the CPU of true stereo; standard for pad-oriented reverbs | True stereo-to-stereo (see experiments) |
 | D6 | Saturation inside the loop, on the shifted line | Character. Loop stability comes from the decay gains, not from the saturation | Hard clipping, no saturation, saturation on all lines |
-| D7 | Shimmer path and loop chain on one of the 8 lines; Tone also on the wet output | Holds the RT60 (B2), one shifter per voice, cleanest by ear (2026-12-19) | Chain on all 8 lines (fails B2), two shifted lines (resonance) |
+| D7 | Shimmer path and loop chain on one of the 8 lines; Tone also on the wet output | Holds the RT60 (criterion B2), one shifter per voice; confirmed on the author's recordings through the whole processor (sound exploration, 2026-12-22) | Chain on all 8 lines (fails criterion B2), two shifted lines (resonance), shimmer on a long modulated line (exploration variant B1) |
+| D8 | Fixed tank size: Space sets how long the sound rings, not the line lengths | A line length that changes while the line holds sound shifts its pitch (tape-like glide, unusable by ear). At a fixed size of 0.65, Space 0 still sounds like a room (sound exploration, 2026-12-22) | Narrower size range (still glides), crossfade between two tanks (artefacts, double CPU); see PRODUCT.md section 8, "Clouds" |
 
 ### 1.7 Experiments backlog (not v1)
 
@@ -185,23 +186,25 @@ Starting curves (*indicative*, five breakpoints at macro 0, 0.25, 0.5, 0.75, 1).
 
 **Space**
 
-| Space | `int_decay` (s) | `int_size` | `int_diffusion` | `int_mod_depth` (ms) | `int_freeze_time` (s) |
-|---|---|---|---|---|---|
-| 0.00 | 0.8 | 0.15 | 0.45 | 0.1 | 0.02 |
-| 0.25 | 2.5 | 0.35 | 0.55 | 0.3 | 0.15 |
-| 0.50 | 6 | 0.55 | 0.65 | 0.6 | 0.5 |
-| 0.75 | 15 | 0.80 | 0.70 | 1.0 | 1.0 |
-| 1.00 | 60 | 1.00 | 0.75 | 1.5 | 2.0 |
+| Space | `int_decay` (s) | `int_diffusion` | `int_mod_depth` (ms) | `int_freeze_time` (s) |
+|---|---|---|---|---|
+| 0.00 | 0.8 | 0.45 | 0.1 | 0.02 |
+| 0.25 | 2.5 | 0.55 | 0.3 | 0.15 |
+| 0.50 | 6 | 0.65 | 0.6 | 0.5 |
+| 0.75 | 15 | 0.70 | 1.0 | 1.0 |
+| 1.00 | 60 | 0.75 | 1.5 | 2.0 |
 
 **Shimmer**
+
+The previous curve times 2/3 (sound exploration, 2026-12-22).
 
 | Shimmer | `int_shimmer_amount` |
 |---|---|
 | 0.00 | 0.0 |
-| 0.25 | 0.1 |
-| 0.50 | 0.3 |
-| 0.75 | 0.5 |
-| 1.00 | 0.8 |
+| 0.25 | 0.067 |
+| 0.50 | 0.2 |
+| 0.75 | 0.333 |
+| 1.00 | 0.533 |
 
 **Tone** (0.5 is neutral)
 
@@ -213,7 +216,7 @@ Starting curves (*indicative*, five breakpoints at macro 0, 0.25, 0.5, 0.75, 1).
 | 0.75 | 180 | 12000 |
 | 1.00 (bright) | 400 | 16000 |
 
-**Fixed internal values** (not driven by any macro in v1, tuned once by ear): `int_grain_size` (*indicative* 80 ms), `int_hpf` (*indicative* 100 Hz), `int_saturation_drive` (*indicative* 0.3), `int_mod_rate` (*indicative* 0.3 Hz).
+**Fixed internal values** (not driven by any macro in v1, tuned once by ear): `int_size` (0.65, D8), `int_grain_size` (*indicative* 80 ms), `int_hpf` (*indicative* 100 Hz), `int_saturation_drive` (*indicative* 0.3), `int_mod_rate` (*indicative* 0.3 Hz).
 
 ### 2.5 Dev mode
 
@@ -253,11 +256,11 @@ Goal: replace the indicative curves with curves chosen by ear. Done in short ses
 
 | Point | Space | Shimmer | Tone |
 |---|---|---|---|
-| 0 | Small room, short, barely a tail | No shimmer at all | Very dark, muffled |
-| 0.25 | Medium room | A hint of an octave in the tail | Warm |
-| 0.5 | Large hall, long tail | Clear shimmer, still subordinate to the reverb | Neutral |
-| 0.75 | Huge space, tail over 10 s | Shimmer dominant, rising clearly | Bright |
-| 1 | Endless, almost frozen | Maximum climb, still musical and never harsh | Very bright, airy, never piercing |
+| 0 | Short, barely a tail | No shimmer at all | Very dark, muffled |
+| 0.25 | A short tail | A hint of an octave in the tail | Warm |
+| 0.5 | Long tail | Clear shimmer, still subordinate to the reverb | Neutral |
+| 0.75 | Very long, tail over 10 s | Clearly felt, still under the reverb | Bright |
+| 1 | Endless, almost frozen | Most shimmer, still blended, never metallic or harsh | Very bright, airy, never piercing |
 
 **After each session**
 - Snapshots are turned into the curve tables in 2.4 (the author can bring them to a review session to fit the curves).
@@ -355,7 +358,7 @@ Built incrementally. Slice 0 provides the render library (generated signals, blo
 
 **Test signals**
 - Generated in code, deterministic: silence, impulse, 220 Hz sine, seeded pink noise, sine sweep.
-- Recorded by the author, stored in `tests/fixtures/`: a drone, a single guitar chord, a short percussive hit. Short (about 10 s), mono, 48 kHz.
+- Stored in `tests/fixtures/`, stereo, 48 kHz, 24-bit. Recorded by the author, 18 to 21 s: a drone (`volca_drone.wav`), a single guitar chord (`guitar_chord.wav`) and a short guitar phrase (`guitar_phrase.wav`). Generated by the agent and approved by ear by the author, dry, 909-style, five hits 3 s apart, 15 s: `kick_hits.wav`, `snare_hits.wav` and `rimshot_hits.wav`.
 
 **Metrics** (shared library used by render and approval tests)
 - Peak, windowed RMS, DC mean, NaN/Inf check.

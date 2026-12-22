@@ -35,7 +35,7 @@ It is an instrument for finding sounds, not a surgical mixing tool. Think of a v
 
 | Control | Type | What the musician hears | Internally drives (indicative, defined in SPEC) |
 |---|---|---|---|
-| Space | Knob | From a room to an endless space | size, feedback, diffusion, modulation depth |
+| Space | Knob | How long the sound rings, from a short tail to an endless one | feedback, diffusion, modulation depth |
 | Shimmer | Knob | How much harmonic shimmer blends into the reverb | pitch shifter gain inside the feedback loop |
 | Tone | Knob | Dark to bright | low cut and high cut inside the loop, as a tilt |
 | Mix | Knob | Dry to wet | equal-power dry/wet crossfade |
@@ -51,7 +51,7 @@ No low cut knob: the wet signal always goes through a fixed, internal high-pass 
 - **Primary placement: insert** on the track, with Mix used to blend. This is the main design target.
 - **Secondary placement: return track** with Mix at 100%. Must work without special configuration.
 - **Freeze on insert**: the dry signal keeps playing over the frozen pad.
-- **Freeze transition**: always click-free. The transition time follows Space (small space: near-instant hold; huge space: slow fade into the frozen state). No extra control.
+- **Freeze transition**: always click-free. The transition time follows Space (short Space: near-instant hold; long Space: slow fade into the frozen state). No extra control.
 - **MIDI control**: all controls are exposed as automatable host parameters, so they can be mapped with the host's own MIDI mapping (Ableton MIDI Map mode). No internal MIDI handling in v1.
 
 ## 7. Formats and platforms (v1)
