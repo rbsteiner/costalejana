@@ -381,11 +381,16 @@ One block per session.
   - Risk: B2 at Space 0 (RT60 0.8 s, lines 65 to 195 ms instead of 15 to 45 ms). If it fails, the agent stops and brings the numbers; no threshold change. The author found Space 0 room-like by ear in round C, so a failure may be the measurement; decided with the data.
   - Dev mode (slice 6) still exposes the `int_size` range, so moving it in a tuning session can bring the glide back.
   - Reviewers: /close-slice runs them on this block's diff only (base: the last commit reviewed on 2026-12-20), in a new session.
+- Block 4: done 2026-12-22 (ecb722b, 553afe4, 5c798ed, and the commit that adds this line). Lint OK, 170/170 tests, pluginval OK (debug and rtsan). Notes:
+  - B2 holds at every anchor with the fixed size. Measured RT60 (left / right) against int_decay: Space 0, 0.740 / 0.745 s for 0.8 s (-7.5 %); 0.25, 2.25 s for 2.5 s (-10 %); 0.5, 5.30 s for 6 s (-12 %); 0.75, 12.66 / 12.77 s for 15 s (-16 %, the closest to the 20 % bound); Space 1, 43.8 / 44.0 s (bound 30 s).
+  - First-echo test: all three mutations killed (size driven by Space, fixed at 0.5, fixed at 1.0). The old test would have passed the last one.
+  - Not proven by any test: the Shimmer curve values. They are data (SPEC 2.4); the curve tests read the table itself.
 
 ### Agent mistakes
 - The first B7 test chained six changes in one render and passed with the voice gains jumping without a ramp. Found by the mutation, before the commit. Lesson: give each event its own render when the detector compares with the sound around it.
 - On 2026-12-21 build/notes/latest.md held an index of the message instead of the full message (CLAUDE.md, workflow rule 8). Found by the author. Lesson: the file is a copy of the whole message, never a summary.
 - The full suite was run on the B5 change before lint, and the hook then blocked the commit (function too complex), which cost one more suite run. Lesson: lint first; it is the cheap check.
+- Block 4: lint and the suite were chained as `lint | tail && test`. The pipe hid the lint failure (a formatting change), so the 20-minute suite ran anyway. Lesson: run lint on its own and read its result before starting the suite.
 
 ### Pending
 - Listening result (author, 2026-12-19; synthetic chord, wet only, prototype without the low-pass): one shifted line preferred. Two lines have a resonance the author does not like; one line has less shimmer but sounds cleaner, which should keep it from getting muddy as it builds up. The Shimmer amount can be raised in tuning (slice 6) if needed.
