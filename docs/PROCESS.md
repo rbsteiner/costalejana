@@ -559,7 +559,7 @@ One block per session.
 - Block 1, measurements and deferred items (the sound does not change):
   1. docs: this plan.
   2. fix: `prepareToPlay` ignores sample rates outside 8 to 384 kHz, with a test at both extremes (deferred from the slice 4 close, approved by the author).
-  3. fix: `strongestPeak` does not throw on fewer than 2 samples (slice 4 close).
+  3. fix: `strongestPeak` rejects fewer than 2 samples with its own check (slice 4 close).
   4. docs: the `shortestLineMs` comment reworded (slice 4 close).
   5. Measurements with a temporary program (not committed), results recorded here:
      - Auto gain: wet RMS of the three fixtures at Space 0, 0.25, 0.5, 0.75 and 1 by Shimmer 0, 0.5 and 1, and the wet peak of a full-scale 220 Hz sine (the worst case of B6 and S6).
@@ -569,3 +569,54 @@ One block per session.
 - Block 3, Freeze: the `int_freeze_time` curve (SPEC 2.4); `FdnTank` takes a hold amount that brings the loop gain to exactly 1; processor wiring: a ramp with the transition time of Space at the moment Freeze changes, tank input to zero, shimmer out of the loop, the loop's Tone and fixed high-pass crossfaded with their input (the filters keep running so release does not jump), saturation and DC blocker stay; auto gain held; infinite tail while frozen.
 - Block 4, criteria and close: B3; B4 at Space 0, 0.5 and 1; a test that proves the loop's DC blocker by mutation (Slice 4 › Pending; if no output-level test can see it, stop and bring it to the author); reviewers; /close-slice.
 - Listening checks (author, in Live, with real audio): auto gain at high Mix still gives plenty of reverb; Freeze engage and release (B4, ear).
+- Block 1: deferred items done 2026-12-22 (20f71b1 and the two commits after it). Notes:
+  - Sample rate range: the tests for 7999, 384001 and 1e300 failed before the fix; 8000 and 384000 already prepared the processor.
+  - `strongestPeak`: with one sample it already threw, by accident (the only bin is 0, and every valid range starts at bin 1), with a misleading message. The explicit check only gives the right reason; its test passed before the fix and cannot be proven by mutation.
+  - Found while rewording the `shortestLineMs` comment (open, see Pending): the test "Tone colours both wet outputs before any trip around the loop" measures up to 1.9 x `shortestLineMs` without the tank size. That was right when Space 1 meant size 1; since D8 (size 0.65) the first trip comes back after 130 ms and the window ends at 190 ms, so the test no longer isolates the wet output chain. It still passes. Not changed.
+- Block 1, measurements (2026-12-22): a temporary copy of the code with hooks (limiter bypassed; Freeze simulated by an instant switch to tank input 0, shimmer amount 0, loop gain exactly 1 and the loop's Tone and fixed high-pass bypassed), Release build, 48 kHz, blocks of 512, Mix 1, Octave + Fifth. Program and copy in the session scratchpad, not kept.
+  - Wet RMS over the whole fixture, limiter bypassed, Tone 0.5 (dBFS; Space 0, 0.25, 0.5, 0.75, 1):
+
+    | Fixture (input RMS) | Shimmer | Space 0 | 0.25 | 0.5 | 0.75 | 1 |
+    |---|---|---|---|---|---|---|
+    | guitar_chord (-24.9) | 0 | -34.8 | -32.8 | -30.8 | -28.1 | -24.8 |
+    | | 0.5 | -34.9 | -33.2 | -31.1 | -28.7 | -26.1 |
+    | | 1 | -35.1 | -33.5 | -31.5 | -29.2 | -27.0 |
+    | volca_drone (-17.7) | 0 | -30.0 | -26.9 | -23.8 | -22.0 | -18.7 |
+    | | 0.5 | -30.1 | -27.4 | -24.6 | -23.2 | -20.6 |
+    | | 1 | -30.2 | -27.7 | -25.2 | -23.2 | -20.6 |
+    | guitar_phrase (-20.2) | 0 | -29.8 | -27.6 | -25.1 | -21.8 | -17.2 |
+    | | 0.5 | -29.8 | -27.7 | -25.4 | -22.7 | -19.2 |
+    | | 1 | -29.8 | -27.6 | -25.4 | -22.6 | -19.5 |
+
+    Space raises the wet by 10.0 to 12.6 dB from 0 to 1. Shimmer lowers it by up to 2.3 dB at Space 1 and 1.0 dB at 0.75, less than 0.5 dB below: over the 1 dB threshold, so the table is Space by Shimmer.
+  - Worst-case wet peak, limiter bypassed, the larger of a full-scale 220 Hz sine and full-scale white noise, 10 s, over Tone 0, 0.5 and 1 (dBFS; Space 0, 0.25, 0.5, 0.75, 1): Shimmer 0: -2.1, -0.7, 1.6, 4.6, 7.9; Shimmer 0.5: -2.2, -0.8, 0.6, 4.1, 6.7; Shimmer 1: -2.2, -0.9, 0.0, 4.3, 7.2. Bright Tone with noise sets Space 0; the sine sets Space 1. A full-scale constant peaks at -22 dBFS.
+  - Derived table (agent, not decided): gain = target - mean wet RMS of the three fixtures. The -7 dBFS bound allows a target of -36.6 dBFS at most (bound by Shimmer 1, Space 1, and almost as much by Space 0 at bright Tone); -37.0 dBFS leaves 0.4 dB for the interpolation between anchors. Gains (dB; Space 0, 0.25, 0.5, 0.75, 1): Shimmer 0: -5.5, -7.9, -10.4, -13.0, -16.8; Shimmer 0.5: -5.4, -7.6, -10.0, -12.1, -15.0; Shimmer 1: -5.3, -7.4, -9.6, -12.0, -14.6. With it, each fixture's wet RMS spans at most 1.56 dB across the Space anchors (guitar_phrase, Shimmer 0).
+  - Consequence: a wet RMS of -37 dBFS against a dry fixture average of -20.9 dBFS, about 16 dB below the dry (today about 10 dB at Space 0 and 1 dB at Space 1).
+  - Freeze hold, 6 s of fixture at Space 0.75, Shimmer 0.4, Tone 0.5, then 60 s frozen; RMS from 1 s after the switch; "trend" is the last 10 s against the first 10 s; spread is max minus min:
+
+    | Variant | Drone: centroid, trend, spread 400 ms / 2 s | Chord: centroid, trend, spread 400 ms / 2 s |
+    |---|---|---|
+    | F0 as built (modulation, fractional lengths, saturation) | -30.0 %, -1.59 dB, 5.91 / 4.64 dB | -7.5 %, -0.95 dB, 3.97 / 1.88 dB |
+    | F1 modulation off | -31.2 %, -2.33 dB, 3.80 / 2.82 dB | -14.2 %, -0.66 dB, 3.49 / 0.97 dB |
+    | F2 modulation off, whole-sample lengths | +5.6 %, -1.28 dB, 2.37 / 1.56 dB | -1.6 %, -0.17 dB, 3.24 / 0.70 dB |
+    | F4 F2, saturation off | +3.2 %, -0.18 dB, 1.26 / 0.46 dB | -1.6 %, -0.13 dB, 3.24 / 0.67 dB |
+    | F5 F2, DC blocker off | +2.8 %, -1.13 dB, 2.25 / 1.34 dB | -10.4 %, -0.03 dB, 2.85 / 0.57 dB |
+    | F6 F2, saturation and DC blocker off (lossless) | +1.0 %, +0.01 dB, 1.36 / 0.31 dB | -10.4 %, +0.02 dB, 2.86 / 0.58 dB |
+
+    - Linear interpolation of fractional lengths darkens the pad (drone centroid -30 %): B3 fails. Whole-sample lengths without modulation hold it.
+    - The saturation drains a loud pad (drone -1.28 dB in 60 s, -0.18 dB without it). The DC blocker costs little (at most 0.15 dB).
+    - Even the lossless loop moves 1.4 to 2.9 dB in 400 ms windows: beating between the tank's modes, not loss. B3 does not say which window; at 2 s the lossless loop moves 0.3 to 0.6 dB.
+    - Without the DC blocker the chord's centroid falls 10 %: the recording carries very low content that the blocker removes. Not followed up.
+
+### Agent mistakes
+- The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
+
+### Pending
+- Waiting for the author (block 1 stop, 2026-12-22):
+  1. Target level: confirm -37.0 dBFS (wet about 16 dB below the dry fixtures), knowing it is set by full-scale sustained sine and noise at Space 1 and Space 0 with bright Tone, not by the recordings.
+  2. The gain table above, Space by Shimmer.
+  3. The wording of the new auto gain criterion.
+  4. Freeze lengths: whole-sample lengths and modulation off while frozen (F2), or another option.
+  5. Freeze saturation: bypassed while frozen like the loop filters (SPEC 1.4 point 5 changes), or kept (a loud pad falls about 1.3 dB a minute).
+  6. B3 window: the SPEC does not set one, and 400 ms cannot hold ±1 dB even for a lossless loop.
+  7. The Tone test window that ignores the tank size (block 1 notes): restore its intent by scaling by `macro::tankSize`.
