@@ -144,9 +144,10 @@ TEST_CASE("B9: only mono or stereo in to stereo out is accepted", "[plugin]")
 namespace
 {
 
-// Line 0 of the tank at size 1 (SPEC 1.3), the shortest line and one that is
-// not modulated: no wet signal can come out before it has gone through once,
-// at the size the tank runs at.
+// Length of line 0 of the tank at size 1 (SPEC 1.3), the shortest line and one
+// that is not modulated. The tank runs at a fixed size below 1 (D8): scale by
+// macro::tankSize for the length it really has. No wet signal can come out
+// before it has gone through that line once.
 constexpr double shortestLineMs = 99.9792;
 
 // Impulse height: low enough that the wet stays below the limiter's knee
