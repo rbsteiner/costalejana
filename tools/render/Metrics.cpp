@@ -355,7 +355,14 @@ struct SpectralPeak
 [[nodiscard]] SpectralPeak strongestPeak(const juce::AudioBuffer<float>& buffer, int channel,
                                          double sampleRate, double minHz, double maxHz)
 {
+    // The Hann window below divides by numSamples - 1. With one sample the
+    // range check further down would also fail (the only bin is 0), but only
+    // by accident and with a misleading message.
     const auto numSamples = buffer.getNumSamples();
+    if (numSamples < 2)
+    {
+        throw std::invalid_argument("spectral peak: the channel needs at least 2 samples");
+    }
     const auto sums = sumsOf(buffer, channel, 0, numSamples);
     if (!std::isfinite(sums.squares) || !(sums.squares > 0.0))
     {

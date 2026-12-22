@@ -58,9 +58,10 @@ namespace costalejana::render
 // rest of the spectrum, zero-padded to a power of two and transformed by an
 // FFT. The strongest bin inside the range is refined with a parabola through
 // the dB magnitudes of it and its neighbours, which places the peak well
-// inside one bin. Throws std::invalid_argument if the channel holds NaN or Inf
-// or is silent, or if the range is not inside (0, Nyquist) (a NaN limit never
-// is) or holds no bin, so a broken render can never pass a bound.
+// inside one bin. Throws std::invalid_argument if the channel holds fewer
+// than 2 samples, NaN or Inf, or is silent, or if the range is not inside
+// (0, Nyquist) (a NaN limit never is) or holds no bin, so a broken render can
+// never pass a bound.
 [[nodiscard]] double peakFrequencyHz(const juce::AudioBuffer<float>& buffer, int channel,
                                      double sampleRate, double minHz, double maxHz);
 

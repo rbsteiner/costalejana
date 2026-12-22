@@ -312,6 +312,17 @@ TEST_CASE("Peak frequency: a silent or non-finite channel is rejected", "[unit][
     CHECK_THROWS_AS(peakFrequencyHz(signal, 0, sampleRate, 50.0, 5000.0), std::invalid_argument);
 }
 
+TEST_CASE("Peak frequency and level: a channel of fewer than 2 samples is rejected",
+          "[unit][render]")
+{
+    // One sample holds no spectrum, and the Hann window over it would divide
+    // by zero and return NaN instead of failing.
+    juce::AudioBuffer<float> single(1, 1);
+    single.setSample(0, 0, 0.5f);
+    CHECK_THROWS_AS(peakFrequencyHz(single, 0, sampleRate, 50.0, 5000.0), std::invalid_argument);
+    CHECK_THROWS_AS(peakLevelDb(single, 0, sampleRate, 50.0, 5000.0), std::invalid_argument);
+}
+
 TEST_CASE("Peak frequency: a range outside (0, Nyquist) is rejected", "[unit][render]")
 {
     const auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
