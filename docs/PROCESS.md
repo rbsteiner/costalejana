@@ -373,6 +373,14 @@ One block per session.
   - Sample rate: instead of a mutation run, the two new tests were run before the fix existed, in the release build (no asserts), and both failed. In the first one, 0 and NaN already passed there; the infinite and negative rates threw.
   - Not covered: a finite but absurd rate (1e300) still reaches the buffer sizes. The approved check is "positive and finite".
   - The reviewers were not run again (once per slice).
+- Block 4, the code the sound exploration calls for (plan approved by the author, 2026-12-22; own session):
+  1. docs: this plan.
+  2. feat: the Shimmer curve at two thirds (0, 0.067, 0.2, 0.333, 0.533; SPEC 2.4). Anchor comments follow the SPEC 2.6 intent.
+  3. feat: fixed tank size (D8). `spaceToSize` goes; `macro::tankSize` (0.65) joins the fixed values. The processor drops the `int_size` smoother (1 s). `FdnTank` keeps its `size` argument: dev mode keeps the 0.15 to 1.0 range (SPEC 2.3). The test "nothing comes out before the shortest line" expects the same arrival at Space 0 and 1 and requires energy within 1 ms after it. Mutations: size driven by Space again, fixed at 0.5, fixed at 1.0.
+  4. docs: the result.
+  - Risk: B2 at Space 0 (RT60 0.8 s, lines 65 to 195 ms instead of 15 to 45 ms). If it fails, the agent stops and brings the numbers; no threshold change. The author found Space 0 room-like by ear in round C, so a failure may be the measurement; decided with the data.
+  - Dev mode (slice 6) still exposes the `int_size` range, so moving it in a tuning session can bring the glide back.
+  - Reviewers: /close-slice runs them on this block's diff only (base: the last commit reviewed on 2026-12-20), in a new session.
 
 ### Agent mistakes
 - The first B7 test chained six changes in one render and passed with the voice gains jumping without a ramp. Found by the mutation, before the commit. Lesson: give each event its own render when the detector compares with the sound around it.
