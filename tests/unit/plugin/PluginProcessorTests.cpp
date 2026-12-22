@@ -366,12 +366,14 @@ TEST_CASE("A host that skips prepareToPlay gets its audio back untouched", "[plu
 namespace
 {
 
-// Sample rates no host should send: the buffers cannot be sized for them.
+// Sample rates the processor refuses: no buffer size can come from the first
+// five, and the last three lie outside the 8 to 384 kHz the processor accepts,
+// just past each end and absurdly far.
 [[nodiscard]] double unusableSampleRate()
 {
     return GENERATE(0.0, -48000.0, std::numeric_limits<double>::quiet_NaN(),
                     std::numeric_limits<double>::infinity(),
-                    -std::numeric_limits<double>::infinity());
+                    -std::numeric_limits<double>::infinity(), 7999.0, 384001.0, 1e300);
 }
 
 } // namespace
@@ -424,6 +426,25 @@ TEST_CASE("An unusable sample rate after a valid one changes nothing", "[plugin]
 
     CHECK(maxDifference(buffer, 0, expected, 0) <= 0.0f);
     CHECK(maxDifference(buffer, 1, expected, 1) <= 0.0f);
+}
+
+TEST_CASE("The ends of the accepted sample rate range prepare the processor", "[plugin]")
+{
+    const auto rate = GENERATE(8000.0, 384000.0);
+    INFO("sample rate " << rate);
+    costalejana::PluginProcessor processor;
+    processor.prepareToPlay(rate, blockSize);
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    fillWithNoise(buffer);
+    const juce::AudioBuffer<float> input(buffer);
+    juce::MidiBuffer midi;
+
+    processor.processBlock(buffer, midi);
+
+    // Mix is at its default (0.35): a prepared processor turns the dry signal
+    // down, an unprepared one returns it untouched.
+    CHECK(maxDifference(buffer, 0, input, 0) > 0.0f);
+    CHECK(maxDifference(buffer, 1, input, 1) > 0.0f);
 }
 
 TEST_CASE("A one-channel buffer against the stereo layout comes back untouched", "[plugin]")

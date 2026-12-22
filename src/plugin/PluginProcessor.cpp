@@ -47,6 +47,11 @@ constexpr double grainComparisonMs = 10.0;
 // Cutoff of the loop's DC blocker (SPEC 1.3, indicative).
 constexpr float dcBlockerHz = 5.0f;
 
+// The sample rates prepareToPlay accepts: well beyond the supported 44.1 to
+// 96 kHz (SPEC 1.5) on both sides, so no host rate in use is refused.
+constexpr double lowestSampleRate = 8000.0;
+constexpr double highestSampleRate = 384000.0;
+
 // Ramp time of every parameter (SPEC 1.5; indicative, tuned by ear), the
 // voice gains of Interval included.
 constexpr double smoothingSeconds = 0.030;
@@ -104,10 +109,14 @@ PluginProcessor::PluginProcessor()
 
 void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
-    // A rate that is not positive and finite gives no buffer size. Ignoring the
-    // call leaves the processor as it was: unprepared, so audio passes
-    // untouched, or prepared for the last valid rate.
-    if (!std::isfinite(sampleRate) || sampleRate <= 0.0)
+    // A rate outside this range is refused: one that is not positive and
+    // finite gives no buffer size, and one far from the supported rates (SPEC
+    // 1.5) would size absurd buffers. Ignoring the call leaves the processor as
+    // it was: unprepared, so audio passes untouched, or prepared for the last
+    // valid rate. NaN passes every comparison as false, so it needs its own
+    // check.
+    if (!std::isfinite(sampleRate) || sampleRate < lowestSampleRate ||
+        sampleRate > highestSampleRate)
     {
         return;
     }
