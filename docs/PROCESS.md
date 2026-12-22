@@ -607,6 +607,16 @@ One block per session.
     - The saturation drains a loud pad (drone -1.28 dB in 60 s, -0.18 dB without it). The DC blocker costs little (at most 0.15 dB).
     - Even the lossless loop moves 1.4 to 2.9 dB in 400 ms windows: beating between the tank's modes, not loss. B3 does not say which window; at 2 s the lossless loop moves 0.3 to 0.6 dB.
     - Without the DC blocker the chord's centroid falls 10 %: the recording carries very low content that the blocker removes. Not followed up.
+- Block 2 plan (approved by the author, 2026-12-22):
+  1. docs: this plan.
+  2. test: the Tone test window scaled by `macro::tankSize` (1.9 x 99.98 ms x 0.65, about 123 ms instead of 190 ms).
+  3. test: a minimal WAV reader in `tools/render`, tests only (RIFF/WAVE, 24-bit PCM, anything else throws), with its unit test. Chosen over linking `juce_audio_formats` into the plugin, which would ship code only the tests use.
+  4. feat: the auto gain table in `MacroCurves`, 3 rows (Shimmer 0, 0.5, 1) by the 5 Space anchors, in dB, each value -26 dBFS minus the mean wet RMS of the three fixtures (block 1 table); bilinear interpolation in dB, converted to a linear gain per sample; applied after the wet Tone and before the limiter. Space and Shimmer are already smoothed, so the gain does not jump.
+  5. test: B12, proven by mutation (a flat 0 dB table must fail it). Strict reading (author): per fixture, all 15 cells (5 Space anchors by 3 Shimmer values) within 3 dB. RMS over both channels together.
+  6. test: the "until auto gain" wording goes from the B6 and S6 comments; the -20 dBFS input stays.
+  7. docs: results here.
+  - If B12 makes the suite noticeably slower, stop and bring the author the time and the options (release-only, CI-only, ...) before changing anything.
+  - If a test that assumes the wet stays below the limiter's knee, or S4, fails because of the positive gain at Space 0, stop and bring it to the author; no threshold changes.
 
 ### Agent mistakes
 - The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
