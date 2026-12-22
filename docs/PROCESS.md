@@ -541,3 +541,31 @@ A required step after slice 5 and before slice 6 (author, 2026-12-22; the order 
 - Review findings:
   - 2026-12-20 (4024171..9e7bed4): 4 fixed (B5 absent voice, power wording, a misplaced comment, the sample rate check); 2 accepted (a non-finite value already in the loop stays until the next prepareToPlay; the Interval cast); 1 deferred (Tone coefficients at every sample, slice 7, P1).
   - 2026-12-22 (9e7bed4..1af3747): 0 fixed; 5 accepted (an invalid rate after a valid one keeps the old preparation; `GENERATE` inside a helper; the first-echo 1 ms window depends on the pre-diffuser; the 30 dB B5 margin; large fixtures with JUNK chunks already pushed); 3 deferred to slice 5 (reject sample rates outside 8 to 384 kHz, approved by the author, with a test at both extremes; `strongestPeak` throws on fewer than 2 samples; the `shortestLineMs` comment reworded).
+
+## Slice 5: auto gain + Freeze (running notes)
+
+### Plan decisions (author, 2026-12-22)
+These settle the questions listed in Slice 4 › Pending, "To settle in the slice 5 plan".
+- Static auto gain: a gain table driven by Space (and Shimmer, if it moves the level by 1 dB or more), data in `MacroCurves`, applied before the wet limiter. A gain that follows the signal would lower the level as it rises, which would hide a runaway from S3 as the limiter would; it would also pump. Cost: it is recalibrated after every Space or Shimmer curve change (slice 6) and after any round D change that is kept.
+- Target level: with a full-scale 220 Hz sine, Shimmer 1 and Octave + Fifth, the wet peak stays at or below -7 dBFS (1 dB below the limiter's knee) at every Space anchor, so B6 and S6 go back to 0 dBFS. The author accepts a quieter wet and a different feel of Mix.
+- Level measure for the calibration: unweighted RMS of the wet over the whole render of the three recorded fixtures.
+- A new acceptance criterion for auto gain; the agent sends its wording with the block 1 numbers.
+- Auto gain freezes with the pad: moving Space or Shimmer while frozen does not change the pad's level.
+- Tail length is infinite while frozen.
+- Freeze risk (agent): every tank line is read with linear interpolation (all lengths are fractional), which is a low-pass on every trip; at unity loop gain the pad may darken and lose level, and the saturation also drains energy at high level. Measured in block 1; the options and their data go to the author, who decides.
+
+### Slice 5 plan
+One block per session.
+- Block 1, measurements and deferred items (the sound does not change):
+  1. docs: this plan.
+  2. fix: `prepareToPlay` ignores sample rates outside 8 to 384 kHz, with a test at both extremes (deferred from the slice 4 close, approved by the author).
+  3. fix: `strongestPeak` does not throw on fewer than 2 samples (slice 4 close).
+  4. docs: the `shortestLineMs` comment reworded (slice 4 close).
+  5. Measurements with a temporary program (not committed), results recorded here:
+     - Auto gain: wet RMS of the three fixtures at Space 0, 0.25, 0.5, 0.75 and 1 by Shimmer 0, 0.5 and 1, and the wet peak of a full-scale 220 Hz sine (the worst case of B6 and S6).
+     - Freeze: the loop at unity gain with the loop filters bypassed, 60 s: does it hold B3 (RMS within ±1 dB, centroid drift below 10 %)?
+  - Then stop: the author decides the gain table, the criterion wording and the Freeze option.
+- Block 2, auto gain: the gain curve in `MacroCurves`; the new criterion, B6 and S6 at 0 dBFS, each proven by mutation; the "Until auto gain" sentence removed from the B6 and S6 rows (approved 2026-12-20) and from the RenderTests comments.
+- Block 3, Freeze: the `int_freeze_time` curve (SPEC 2.4); `FdnTank` takes a hold amount that brings the loop gain to exactly 1; processor wiring: a ramp with the transition time of Space at the moment Freeze changes, tank input to zero, shimmer out of the loop, the loop's Tone and fixed high-pass crossfaded with their input (the filters keep running so release does not jump), saturation and DC blocker stay; auto gain held; infinite tail while frozen.
+- Block 4, criteria and close: B3; B4 at Space 0, 0.5 and 1; a test that proves the loop's DC blocker by mutation (Slice 4 › Pending; if no output-level test can see it, stop and bring it to the author); reviewers; /close-slice.
+- Listening checks (author, in Live, with real audio): auto gain at high Mix still gives plenty of reverb; Freeze engage and release (B4, ear).
