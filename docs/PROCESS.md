@@ -620,3 +620,19 @@ One block per session.
   5. Freeze saturation: bypassed while frozen like the loop filters (SPEC 1.4 point 5 changes), or kept (a loud pad falls about 1.3 dB a minute).
   6. B3 window: the SPEC does not set one, and 400 ms cannot hold ±1 dB even for a lossless loop.
   7. The Tone test window that ignores the tank size (block 1 notes): restore its intent by scaling by `macro::tankSize`.
+- Author's answers (2026-12-22):
+  1. -37 dBFS not confirmed: a synthetic worst case must not make the plugin quiet for real music. The target wet level is chosen by ear on the recordings, decoupled from B6 and S6. The agent proposes either B6 and S6 measuring before the wet limiter or staying at -20 dBFS permanently, with the SPEC wording, and renders the fixtures at two or three candidate levels (the author's Live setting, Mix 35 % and 81 %). The default Mix (0.35) is reconsidered once the level is set.
+  2. The table is approved in principle, recalibrated to the chosen level.
+  3. B12 approved as worded; applied to SPEC 3.2.
+  4. Whole-sample lengths and no modulation while frozen: approved; applied to SPEC 1.4.
+  5. Saturation bypassed while frozen: approved with both texts; applied to SPEC 1.4.
+  6. B3 with 2 s windows: approved; applied to SPEC 3.2.
+  7. The Tone test window scaled by `macro::tankSize`: approved, in block 2.
+- Level candidates rendered (2026-12-22): `build/notes/exploration/slice5-levels/` (git-ignored, index.md). Live setting (Space 0.79, Shimmer 0.67, Tone 0.34, Octave + Fifth), Mix 35 % and 81 %, the three fixtures plus 4 s of tail, at today's level (mean wet RMS -24.6 dBFS here) and targets of -26, -30 and -34 dBFS (wet gain -1.4, -5.4 and -9.4 dB at this setting). Not loudness-matched. Waiting for the author's ear.
+- Found while rendering: at the Live setting today's wet peaks at -5.6 dBFS at most and only 0.001 % of samples pass the limiter's knee. The limiter is not part of the muddy arpeggios heard in Live, which weakens one reason for running round D after auto gain (Slice 4 › Pending, order changed). The order stands unless the author changes it.
+- B6 and S6 (agent proposal, waiting for the author): keep the input at -20 dBFS permanently. Measuring before the limiter needs a test-only tap into the processor, and S6 would no longer see the DC the limiter puts into the real output. Proposed wording:
+  - B6 row: `| B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. The input sine is at -20 dBFS: a sustained full-scale sine is not a realistic input, and at large Space it builds up in the tank until the wet limiter saturates, whose harmonics the click detector would report. | Auto (click detector) |`
+  - S6 row: `| S6 | DC offset: mean of the output over 10 s is below 1e-4, for inputs peaking at -20 dBFS. A sustained full-scale tone is not a realistic input: it saturates the wet limiter, and limiting an asymmetric wave leaves a constant. | Auto |`
+  - SPEC 4.9, slice 5 row: `| 5. Auto gain + Freeze | First block: automatic gain compensation (1.3), at a target wet level chosen by ear on the recorded fixtures. Then Freeze behaviour and transitions | B12; B3, B4 |`
+  - SPEC 1.3, wet output chain, item 3: `3. **Automatic gain compensation**: keeps the wet level roughly constant across Space and Shimmer settings. A static table (data in MacroCurves, like the macro curves), calibrated on the unweighted RMS of the recorded fixtures to a target level chosen by ear; recalibrated whenever a Space or Shimmer curve or the tank changes.`
+

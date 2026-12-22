@@ -97,7 +97,8 @@ When Freeze engages:
 2. Shimmer path fades out of the loop: the frozen pad holds still and does not keep rising (author decision: "frozen means frozen").
 3. Loop gain goes to unity (lossless FDN).
 4. Tone tilt and the fixed HPF are bypassed inside the loop with a crossfade. Rationale: any filter left in a lossless loop keeps removing energy and the frozen pad would slowly darken or thin out. The filters of the wet output chain stay active: they are outside the loop, so their effect does not accumulate, and Tone can still colour the frozen pad.
-5. Soft saturation and DC blocker stay active (they only act on excess level and DC).
+5. Line lengths move to whole samples and the modulation depth to zero during the transition: interpolated reads between samples would darken the pad on every trip.
+6. Soft saturation is bypassed with the same crossfade: at unity loop gain its loss at high level would make a loud pad fade. The DC blocker stays active (it only acts on DC).
 
 Transition time for all of the above follows Space: near-instant (*indicative:* about 20 ms) at minimum Space, slow (*indicative:* about 2 s) at maximum. Always click-free.
 
@@ -291,7 +292,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 |---|---|---|
 | B1 | Dry integrity: with Mix at 0, output equals input within 1e-6 per sample (null test). | Auto |
 | B2 | Decay: with Shimmer at 0, measured RT60 is within ±20 % of `int_decay` at Space anchors 0, 0.25, 0.5 and 0.75; at Space 1, RT60 is at least 30 s. | Auto |
-| B3 | Freeze hold: with Freeze on, short-term RMS stays within ±1 dB over 60 s, and spectral centroid drifts less than 10 % (the pad does not keep rising). | Auto |
+| B3 | Freeze hold: with Freeze on, the RMS in 2 s windows stays within ±1 dB of the first window over 60 s, and spectral centroid drifts less than 10 % (the pad does not keep rising). | Auto |
 | B4 | Freeze engage and release are click-free at Space 0, 0.5 and 1. | Auto (click detector) + Ear |
 | B5 | Shimmer pitch: with a 220 Hz sine input and Shimmer above 0, the wet spectrum shows a peak at 440 Hz (Octave), 329.6 Hz (Fifth) or both (Octave + Fifth), within ±1 % in frequency. With Octave or Fifth, the peak of the voice that is not chosen is at least 30 dB below the chosen one. | Auto |
 | B6 | Jumping any float parameter from 0 to 1 (and back) within one block produces no click. Until auto gain (slice 5), the input sine is at -20 dBFS: a sustained full-scale tone builds up in the tank at large Space and saturates the wet limiter. | Auto (click detector) |
@@ -300,6 +301,7 @@ Unless stated otherwise, test inputs peak at 0 dBFS and renders run at 48 kHz.
 | B9 | Bus layouts: mono in / stereo out and stereo in / stereo out both work. Wet left and right are decorrelated: the absolute value of the correlation coefficient is below 0.5 for a noise input (a strongly negative correlation would cancel the reverb when summed to mono). | Auto |
 | B10 | Sample rates 44.1, 48, 88.2 and 96 kHz: RT60 within ±10 % of the 48 kHz value, and B5 holds at every rate. | Auto |
 | B11 | Block size independence: renders with block sizes 1, 32, 128, 1024 and a seeded random variable size differ by less than 1e-6 per sample. | Auto |
+| B12 | Auto gain: with Tone 0.5, Octave + Fifth and Mix at 100 %, the wet RMS of each recorded fixture (guitar_chord, volca_drone, guitar_phrase) over its whole length spans at most 3 dB (±1.5 dB) across the Space anchors 0, 0.25, 0.5, 0.75 and 1, at Shimmer 0, 0.5 and 1. | Auto |
 
 ### 3.3 Performance (P)
 
