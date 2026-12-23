@@ -647,7 +647,7 @@ One block per session.
   - Change from the plan: the processor does not scale the modulation depth by (1 - f). The tank's hold already removes the modulation, so that scaling was redundant: a mutant removing it survived in a first draft. Fixed before the commit.
   - Not covered by a block 3 test: the crossfade that takes the loop's Tone, fixed high-pass and saturation out of the frozen loop. Both Freeze tests compare two renders with the same loop chain, so they cannot see it. B3 (block 4) must fail without it; its mutation is planned there.
   - Full suite at the end of the block: debug and rtsan 188 of 188, pluginval passed on both, 448 s (budget 15 min).
-- Next session: slice 5 block 4 (B3, B4 at Space 0, 0.5 and 1, the loop DC blocker test, reviewers, /close-slice). Still waiting for the author: the SPEC 1.3 gate wording (Pending).
+- Next session: slice 5 block 4 (B3, B4 at Space 0, 0.5 and 1, the loop DC blocker test, reviewers, /close-slice).
 
 ### Agent mistakes
 - The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
@@ -687,6 +687,6 @@ One block per session.
 - Security-review notes on the tiers, reported and not changed: the fast tier skips rtsan, release and pluginval, so a real-time regression in a commit only shows at the end of the block (accepted with the tiers); PRESET is not validated in scripts/test.sh (existing behaviour, local input only). TEST_JOBS has no upper bound (local input only).
 - Next session: slice 5 block 3 (Freeze). Done 2026-12-23, see the Block 3 notes.
 
-- SPEC 1.3 change for the input gate (agent proposal, waiting for the author):
+- SPEC 1.3 change for the input gate (agent proposal; approved by the author and applied, 2026-12-23):
   - Input stage: the "Freeze input gate" bullet moves to a new subsection after Pre-diffusion: `#### Freeze input gate` / `- A smoothed gain on the pre-diffusion output that fades the tank input to zero when Freeze engages and back when it releases. Fade time follows Space (see 1.4). It sits after pre-diffusion so the allpass tails do not keep feeding a lossless loop: the tank gets exactly zero.`
   - Diagram 1.1: `pre-diffusion --> gate --> (+)`, with `(Freeze)` under `gate`; the parts to the right shift by 9 columns (full text in build/notes/latest.md).

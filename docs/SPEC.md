@@ -17,20 +17,20 @@
 ### 1.1 Overview
 
 ```
-                 +------------------------------ dry (stereo, untouched) ------------------------------+
-                 |                                                                                     v
-input ---------->+--> sum to mono --> pre-diffusion --> (+) --> 8 delay lines --+--> stereo taps --> wet chain --> [Mix] --> output
-(mono or stereo)     (Freeze: input fades out)           ^                      |                   (HPF, Tone tilt,  (stereo)
-                                                         |                      |                    auto gain,
-                                                         |                      |                    soft limiter)
-                                                         |                      |
-                                                         +-- Hadamard <--+------+ 7 lines, unchanged
-                                                              matrix     |      |
-                                                                         |      v 1 line
-                                                                    loop chain <-- shimmer path
-                                                                    (HPF, Tone tilt,  (low-pass, granular pitch
-                                                                     saturation,       shifter, 2 voices,
-                                                                     DC blocker)       amount = Shimmer)
+                 +------------------------------ dry (stereo, untouched) ---------------------------------------+
+                 |                                                                                              v
+input ---------->+--> sum to mono --> pre-diffusion --> gate --> (+) --> 8 delay lines --+--> stereo taps --> wet chain --> [Mix] --> output
+(mono or stereo)                                       (Freeze)   ^                      |                   (HPF, Tone tilt,  (stereo)
+                                                                  |                      |                    auto gain,
+                                                                  |                      |                    soft limiter)
+                                                                  |                      |
+                                                                  +-- Hadamard <--+------+ 7 lines, unchanged
+                                                                       matrix     |      |
+                                                                                  |      v 1 line
+                                                                             loop chain <-- shimmer path
+                                                                             (HPF, Tone tilt,  (low-pass, granular pitch
+                                                                              saturation,       shifter, 2 voices,
+                                                                              DC blocker)       amount = Shimmer)
 ```
 
 ### 1.2 Bus layout
@@ -44,12 +44,14 @@ input ---------->+--> sum to mono --> pre-diffusion --> (+) --> 8 delay lines --
 
 #### Input stage
 - Sum to mono: `(L + R) * 0.5` for stereo input; mono input used as is.
-- Freeze input gate: a smoothed gain that fades the tank input to zero when Freeze engages and back when it releases. Fade time follows Space (see 1.4).
 
 #### Pre-diffusion
 - A chain of 4 allpass filters with fixed delays of 1.4792, 2.2708, 3.3958 and 4.8542 ms (*indicative*). At 48 kHz these are 71, 109, 163 and 233 samples, distinct primes; at other rates the ratios hold. The delays do not scale with Space.
 - Purpose: smear transients before they enter the tank, so percussive input does not produce audible discrete echoes.
 - Diffusion amount driven by Space (section 2).
+
+#### Freeze input gate
+- A smoothed gain on the pre-diffusion output that fades the tank input to zero when Freeze engages and back when it releases. Fade time follows Space (see 1.4). It sits after pre-diffusion so the allpass tails do not keep feeding a lossless loop: the tank gets exactly zero.
 
 #### FDN tank
 - 8 delay lines whose lengths at size 1 are 99.9792, 117.1458, 136.8542, 160.1458, 187.4792, 219.0208, 256.2708 and 300.0208 ms (*indicative*): log-spaced from 100 to 300 ms, each a prime number of samples at 48 kHz (4799 to 14401). "Mutually prime" cannot hold literally once lengths are scaled by int_size and change with the sample rate; scaling keeps the ratios, which is what avoids common periodicities. Lengths are converted to samples at the current sample rate.
