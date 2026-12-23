@@ -55,6 +55,7 @@
 ### Process notes (author side)
 - Copying long agent output from the terminal lost lines. For reviews that matter, have the agent write the output to a file.
 - Decisions approved in conversation were not written to the repo and were lost when the session restarted. Rule: every decision is recorded in code or docs before the session ends.
+- 2026-12-23: the "full suite before every commit" rule was set when the suite took a few minutes; it grew to 25 to 37 minutes and nobody re-evaluated it. An agent does not feel waiting time, so it will not question a costly rule until a concrete problem appears. Lesson: every rule with a cost carries a budget and a stop condition (CLAUDE.md, Principles, point 7).
 
 ### Usage
 - Not measured yet. Slice 0 spans more than one session (the author restarted Claude Code to activate clangd), so close-slice must add up every session of this project since the slice started, not only the last one.

@@ -20,6 +20,7 @@ Source of truth, in this order:
 4. **Commits are reviewable one by one.** Each commit does one thing, builds, passes tests and has a message that explains what and why. A reviewer must be able to follow the history commit by commit.
 5. **Do not fool the tests.** Never weaken, skip, delete or special-case a test to make it pass. Never loosen a threshold. Never write code that detects test conditions. If a test seems wrong, stop and explain with evidence.
 6. **Docs are decisions.** Never edit `PRODUCT.md`, `SPEC.md` or ADRs on your own. Propose the exact change and the reason.
+7. **Rules with a cost state a budget.** Rules with a cost (time, tokens, CPU) state a budget. When a rule exceeds its budget, stop and report with measurements instead of following it silently.
 
 ## Workflow
 
