@@ -231,10 +231,10 @@ TEST_CASE("B6: jumping a float parameter 0 to 1 and back between two blocks make
     const auto* jumping = GENERATE("space", "shimmer", "tone", "mix");
     INFO("jumping " << jumping << "; 220 Hz sine at -20 dBFS faded in over 50 ms; blocks of 512");
 
-    // At -20 dBFS: a sustained full-scale tone builds up in the tank at the
-    // long RT60 of Space 1 until the wet limiter saturates, and its harmonics
-    // look like clicks to the detector. B6 is about parameter jumps, not the
-    // limiter; auto gain arrives in slice 5 (PROCESS.md, slice 2 decisions).
+    // At -20 dBFS (SPEC 3.2, B6): a sustained full-scale tone builds up in the
+    // tank at the long RT60 of Space 1 until the wet limiter saturates, and
+    // its harmonics look like clicks to the detector. B6 is about parameter
+    // jumps, not the limiter.
     constexpr float level = 0.1f;
     auto input = costalejana::render::fadedIn(costalejana::render::sine(sampleRate, 3.0, 220.0),
                                               sampleRate, 0.05);
@@ -363,9 +363,9 @@ TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after t
 
 TEST_CASE("S6: the output mean over 10 s stays below 1e-4", "[render]")
 {
-    // At -20 dBFS until auto gain: a sustained full-scale tone saturates the
+    // At -20 dBFS (SPEC 3.2, S6): a sustained full-scale tone saturates the
     // wet limiter, which turns an asymmetric wave (a tone plus its octave)
-    // into a constant (PROCESS.md, slice 4 pending).
+    // into a constant.
     constexpr float level = 0.1f;
     constexpr double seconds = 10.0;
     const auto space = GENERATE(0.0f, 0.5f, 1.0f);
