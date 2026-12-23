@@ -43,8 +43,13 @@ run_preset() {
         exit 1
     fi
 
-    # Unit and render tests (Catch2, registered with CTest).
-    if ! ctest --test-dir "build/$preset" --output-on-failure >"$log_dir/ctest.log" 2>&1; then
+    # Unit and render tests (Catch2, registered with CTest), one per logical
+    # CPU in parallel: each test case is its own process, and run one after
+    # the other the suite took over 35 minutes (PROCESS.md, slice 5 block 2).
+    local jobs
+    jobs="$(getconf _NPROCESSORS_ONLN)"
+    if ! ctest --test-dir "build/$preset" --output-on-failure --parallel "$jobs" \
+        >"$log_dir/ctest.log" 2>&1; then
         echo "test [$preset]: unit or render tests failed (full log: $log_dir/ctest.log)" >&2
         print_matches 40 -E "Failed|FAILED|REQUIRE|CHECK|with expansion|RealtimeSanitizer" -A2 \
             "$log_dir/ctest.log"
