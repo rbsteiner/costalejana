@@ -618,6 +618,11 @@ One block per session.
   7. docs: results here.
   - If B12 makes the suite noticeably slower, stop and bring the author the time and the options (release-only, CI-only, ...) before changing anything.
   - If a test that assumes the wet stays below the limiter's knee, or S4, fails because of the positive gain at Space 0, stop and bring it to the author; no threshold changes.
+- Block 2 done (2026-12-23): 6968ba3 (Tone test window, proven by mutation: bypassing the left wet Tone filter fails it), e7dc57e (WAV reader), eb22f1f (auto gain), 69830d3 (B12), ae36f38 (B6 and S6 comments). Notes:
+  - B12 spans with the table: 1.32 dB (guitar_chord), 1.40 dB (volca_drone), 1.51 dB (guitar_phrase), limit 3 dB; the mean wet RMS of the three is -26.0 dBFS. Proven by mutation: auto gain flat at 0 dB fails it.
+  - No other test changed with +5.5 dB at Space 0 (S4 and the tests below the limiter's knee included).
+  - Gains (dB; Space 0, 0.25, 0.5, 0.75, 1): Shimmer 0: 5.5, 3.1, 0.6, -2.0, -5.8; Shimmer 0.5: 5.6, 3.4, 1.0, -1.1, -4.0; Shimmer 1: 5.7, 3.6, 1.4, -1.0, -3.6. Each is -26 dBFS minus the mean of the block 1 wet RMS of the three fixtures, rounded to 0.1 dB.
+  - Suite time: B12 alone took 354 s in Debug, and the serial suite grew from 25:44 to 37:20 (debug and rtsan, pluginval included). The author asked for parallel CTest (8ddd87b, then 65312d9: TEST_JOBS, default logical CPUs minus 2), B12 split per fixture, and two test tiers (proposal pending, see Pending). With 6 jobs: 413 s before auto gain, 577 s and 487 s with B12 (two runs).
 
 ### Agent mistakes
 - The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
@@ -652,4 +657,5 @@ One block per session.
   - Default Mix stays 0.35: at L26 it fits the subtle intent.
   - Note for a possible public release (author): a higher default Mix may give a better first impression, since users judge a plugin in seconds without touching it. v1 is not a public release (PRODUCT.md section 8), so nothing changes now.
 - Block 2 inputs, all decided: the table recalibrated to -26 dBFS, B12, the B6 and S6 comments in RenderTests (the "until auto gain" wording goes; the -20 dBFS input stays), the Tone test window scaled by `macro::tankSize`.
+- Waiting for the author (2026-12-23): the two test tiers and their CLAUDE.md wording (prototype uncommitted, times in build/notes/latest.md and in the session report); TEST_JOBS in CI (the macos-15 runner probably has 3 logical CPUs, so the default gives 1 job, a serial suite; setting `TEST_JOBS` in the workflow changes `.github/` and needs security-reviewer).
 
