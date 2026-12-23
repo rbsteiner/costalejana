@@ -40,4 +40,5 @@ target_link_libraries(CostalejanaTests
 
 set_target_properties(CostalejanaTests PROPERTIES COMPILE_WARNING_AS_ERROR ON)
 
-catch_discover_tests(CostalejanaTests)
+# Catch2 tags become CTest labels, so a run can leave out the [slow] tests.
+catch_discover_tests(CostalejanaTests ADD_TAGS_AS_LABELS)

@@ -47,17 +47,25 @@ run_preset() {
     # Unit and render tests (Catch2, registered with CTest), in parallel: each
     # test case is its own process, and run one after the other the suite
     # took over 35 minutes (PROCESS.md, slice 5 block 2).
-    if ! ctest --test-dir "build/$preset" --output-on-failure --parallel "$jobs" \
-        >"$log_dir/ctest.log" 2>&1; then
+    # The fast tier leaves out the tests tagged [slow] (long renders). A run
+    # that finds no test at all fails instead of passing on nothing.
+    local exclude=()
+    if [[ "$tier" == "fast" ]]; then
+        exclude=(--label-exclude '^slow$')
+    fi
+    if ! ctest --test-dir "build/$preset" --output-on-failure --no-tests=error --parallel "$jobs" \
+        "${exclude[@]+"${exclude[@]}"}" >"$log_dir/ctest.log" 2>&1; then
         echo "test [$preset]: unit or render tests failed (full log: $log_dir/ctest.log)" >&2
         print_matches 40 -E "Failed|FAILED|REQUIRE|CHECK|with expansion|RealtimeSanitizer" -A2 \
             "$log_dir/ctest.log"
         exit 1
     fi
 
-    echo "test [$preset]: unit and render $(grep -E 'tests passed' "$log_dir/ctest.log")"
+    echo "test [$preset, $tier]: unit and render $(grep -E 'tests passed' "$log_dir/ctest.log")"
 
-    scripts/pluginval.sh "$preset"
+    if [[ "$tier" == "full" ]]; then
+        scripts/pluginval.sh "$preset"
+    fi
 }
 
 # Parallel CTest jobs: TEST_JOBS if set, otherwise the logical CPUs minus 2,
@@ -75,7 +83,18 @@ else
     fi
 fi
 
-if [[ -n "${PRESET:-}" ]]; then
+# TIER=fast: the debug preset without the [slow] tests or pluginval, before
+# every commit. TIER=full (default): everything, at the end of each block and
+# in CI.
+tier="${TIER:-full}"
+if [[ "$tier" != "fast" && "$tier" != "full" ]]; then
+    echo "test: TIER must be fast or full, got '$tier'" >&2
+    exit 1
+fi
+
+if [[ "$tier" == "fast" ]]; then
+    run_preset "${PRESET:-debug}"
+elif [[ -n "${PRESET:-}" ]]; then
     run_preset "$PRESET"
 else
     run_preset debug

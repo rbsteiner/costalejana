@@ -156,7 +156,7 @@ TEST_CASE("B1: a render with variable block sizes passes the input through", "[r
     CHECK(costalejana::render::maxAbsoluteDifference(output, expected) <= dryTolerance);
 }
 
-TEST_CASE("S1: no NaN or Inf over a seeded sweep of the parameter space", "[render]")
+TEST_CASE("S1: no NaN or Inf over a seeded sweep of the parameter space", "[render][slow]")
 {
     constexpr juce::int64 sweepSeed = 20261213;
     constexpr int randomCombinations = 32;
@@ -296,7 +296,7 @@ TEST_CASE("S2: with Mix at 100 % the output peak never exceeds -0.1 dBFS", "[ren
 }
 
 TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after the input",
-          "[render]")
+          "[render][slow]")
 {
     constexpr double inputSeconds = 2.0;
     constexpr double silenceSeconds = 120.0;
@@ -361,7 +361,7 @@ TEST_CASE("S3: no runaway, the tail never rises 1 dB above its level 2 s after t
     }
 }
 
-TEST_CASE("S6: the output mean over 10 s stays below 1e-4", "[render]")
+TEST_CASE("S6: the output mean over 10 s stays below 1e-4", "[render][slow]")
 {
     // At -20 dBFS (SPEC 3.2, S6): a sustained full-scale tone saturates the
     // wet limiter, which turns an asymmetric wave (a tone plus its octave)
@@ -473,7 +473,7 @@ TEST_CASE("S5: a tail decaying into silence holds no subnormal values", "[render
     }
 }
 
-TEST_CASE("S5: processing silence costs at most 1.5 x processing a normal signal", "[render]")
+TEST_CASE("S5: processing silence costs at most 1.5 x processing a normal signal", "[render][slow]")
 {
     // This is the SPEC criterion, but on its own it guards little: Apple
     // Silicon handles subnormals at full speed, so it passes even without
@@ -634,7 +634,7 @@ TEST_CASE("B2: the measured RT60 is within 20 % of int_decay at the Space anchor
     }
 }
 
-TEST_CASE("B2: at Space 1 the measured RT60 is at least 30 s", "[render]")
+TEST_CASE("B2: at Space 1 the measured RT60 is at least 30 s", "[render][slow]")
 {
     // int_decay is 60 s here; the render lasts long enough for the metric to
     // measure a tail that long, so the bound is checked, not assumed.
@@ -714,7 +714,8 @@ TEST_CASE("B9: mono and stereo input give decorrelated wet left and right", "[re
     CHECK(std::abs(coefficient) < 0.5f);
 }
 
-TEST_CASE("B10: the RT60 at 44.1, 88.2 and 96 kHz is within 10 % of the 48 kHz one", "[render]")
+TEST_CASE("B10: the RT60 at 44.1, 88.2 and 96 kHz is within 10 % of the 48 kHz one",
+          "[render][slow]")
 {
     // The B5 half of B10 (Shimmer pitch at every rate) has its own test below.
     // Space 1 is left out: its RT60 only has a lower bound (B2)
@@ -848,7 +849,7 @@ TEST_CASE("B5: Shimmer adds the octave, the fifth or both to a 220 Hz sine, with
     checkShimmerPitch(sampleRate, GENERATE(0.0f, 1.0f, 2.0f));
 }
 
-TEST_CASE("B10 (pitch): B5 holds at 44.1, 88.2 and 96 kHz", "[render]")
+TEST_CASE("B10 (pitch): B5 holds at 44.1, 88.2 and 96 kHz", "[render][slow]")
 {
     const auto rate = GENERATE(44100.0, 88200.0, 96000.0);
     checkShimmerPitch(rate, GENERATE(0.0f, 1.0f, 2.0f));
@@ -896,7 +897,7 @@ TEST_CASE("B7: changing Interval while sound is playing makes no click", "[rende
 }
 
 TEST_CASE("S4: after the input stops the output falls below -100 dBFS within 2 x RT60 + 1 s",
-          "[render]")
+          "[render][slow]")
 {
     // Freeze arrives in slice 5; until then it is off by default.
     const auto space = GENERATE(0.0f, 0.5f, 1.0f);
@@ -995,19 +996,19 @@ void checkAutoGainSpan(const std::string& fixture)
 } // namespace
 
 TEST_CASE("B12: auto gain keeps guitar_chord's wet RMS within 3 dB across Space and Shimmer",
-          "[render]")
+          "[render][slow]")
 {
     checkAutoGainSpan("guitar_chord.wav");
 }
 
 TEST_CASE("B12: auto gain keeps volca_drone's wet RMS within 3 dB across Space and Shimmer",
-          "[render]")
+          "[render][slow]")
 {
     checkAutoGainSpan("volca_drone.wav");
 }
 
 TEST_CASE("B12: auto gain keeps guitar_phrase's wet RMS within 3 dB across Space and Shimmer",
-          "[render]")
+          "[render][slow]")
 {
     checkAutoGainSpan("guitar_phrase.wav");
 }
