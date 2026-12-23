@@ -21,6 +21,7 @@ add_executable(CostalejanaTests
     unit/plugin/PluginProcessorTests.cpp
     unit/plugin/StateTests.cpp
     unit/render/ClickDetectorTests.cpp
+    unit/render/FixturesTests.cpp
     unit/render/MetricsTests.cpp
     unit/render/RendererTests.cpp
     unit/render/SignalsTests.cpp

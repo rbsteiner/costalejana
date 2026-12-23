@@ -1,5 +1,6 @@
 # Offline render library (SPEC 4.3): drives the real processor without a host.
 add_library(CostalejanaRender STATIC
+    Fixtures.cpp
     Metrics.cpp
     Renderer.cpp
     Signals.cpp
@@ -19,5 +20,9 @@ target_include_directories(CostalejanaRender
         $<TARGET_PROPERTY:Costalejana,INCLUDE_DIRECTORIES>)
 target_compile_definitions(CostalejanaRender
     PUBLIC $<TARGET_PROPERTY:Costalejana,COMPILE_DEFINITIONS>)
+
+# Where fixturePath() finds the recorded fixtures (Fixtures.h).
+target_compile_definitions(CostalejanaRender
+    PRIVATE COSTALEJANA_FIXTURES_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures")
 
 set_target_properties(CostalejanaRender PROPERTIES COMPILE_WARNING_AS_ERROR ON)
