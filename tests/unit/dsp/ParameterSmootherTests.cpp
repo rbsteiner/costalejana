@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <vector>
 
-// Smoothing of the loop gain and Mix.
+// Smoothing of the parameters and of the Freeze transition.
 
 namespace
 {
@@ -103,4 +103,33 @@ TEST_CASE("Parameter smoother: setting the value directly skips the ramp", "[uni
     smoother.setCurrentAndTargetValue(0.25f);
 
     CHECK_THAT(smoother.getNextValue(), WithinAbs(0.25, 0.0));
+}
+
+TEST_CASE("Parameter smoother: a new ramp length applies to the next ramp", "[unit][dsp]")
+{
+    constexpr int shorterRamp = 40;
+    ParameterSmoother smoother;
+    smoother.reset(rampSamples);
+    smoother.setCurrentAndTargetValue(0.0f);
+    smoother.setRampLength(shorterRamp);
+    smoother.setTargetValue(1.0f);
+    const auto values = next(smoother, shorterRamp);
+
+    CHECK(values[shorterRamp - 2] < 1.0f);
+    CHECK_THAT(values[shorterRamp - 1], WithinAbs(1.0, 0.0));
+}
+
+TEST_CASE("Parameter smoother: a new ramp length leaves a running ramp alone", "[unit][dsp]")
+{
+    auto changed = rampingFromZeroToOne();
+    auto unchanged = rampingFromZeroToOne();
+    const auto firstHalf = next(changed, rampSamples / 2);
+    static_cast<void>(next(unchanged, rampSamples / 2));
+
+    changed.setRampLength(rampSamples * 4);
+    const auto changedRest = next(changed, rampSamples);
+    const auto unchangedRest = next(unchanged, rampSamples);
+
+    CHECK(firstHalf.back() < 1.0f);
+    CHECK(changedRest == unchangedRest);
 }

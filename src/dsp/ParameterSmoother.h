@@ -22,9 +22,15 @@ public:
     // Ramp length in samples, at least 1. Jumps to the current target.
     void reset(int rampSamples) noexcept
     {
-        length = rampSamples > 0 ? rampSamples : 1;
+        setRampLength(rampSamples);
+        length = nextLength;
         setCurrentAndTargetValue(target);
     }
+
+    // Length in samples, at least 1, of the ramps started from now on. A
+    // running ramp keeps its own length: changing it halfway would jump. For
+    // a ramp time that depends on another parameter (Freeze, SPEC 1.4).
+    void setRampLength(int rampSamples) noexcept { nextLength = rampSamples > 0 ? rampSamples : 1; }
 
     // Jumps without a ramp.
     void setCurrentAndTargetValue(float value) noexcept
@@ -43,6 +49,7 @@ public:
     {
         if (std::abs(value - target) > 0.0f)
         {
+            length = nextLength;
             start = current;
             startSlope = current - previous;
             target = value;
@@ -78,6 +85,7 @@ private:
     }
 
     int length = 1;
+    int nextLength = 1;
     int position = 1;
     float start = 0.0f;
     float startSlope = 0.0f;
