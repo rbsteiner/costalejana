@@ -640,6 +640,14 @@ One block per session.
     5. feat: processor wiring; tests, each proven by mutation: frozen, noise in gives the same output as silence in; frozen, moving Space and Shimmer does not change the output (held auto gain included).
     6. feat: infinite tail while frozen, with a test.
     7. docs: results here.
+- Block 3 done (2026-12-23): 8013f9b (plan), a689cf7 (`int_freeze_time` curve), b11e42e (`ParameterSmoother::setRampLength`), 8706e71 (tank hold), 3c9a759 (processor wiring), 166c937 (infinite tail). Notes:
+  - Proven by mutation, every mutant killed: the next ramp ignoring the new length and a new length applied to the running ramp (smoother tests); hold not reaching the gain, held lengths not rounded, hold leaving the modulation in (tank test); no input gate, shimmer left in the loop, auto gain not held, tank never holding (the two Freeze tests); the tail ignoring Freeze.
+  - Tank at hold 1, no input, 30 s, size 0.65: the last 5 s against the first 5 s differ by 0.001 to 0.003 dB, with or without modulation depth.
+  - The two Freeze tests are bit-exact: once frozen, the weights are exactly 0 and 1.
+  - Change from the plan: the processor does not scale the modulation depth by (1 - f). The tank's hold already removes the modulation, so that scaling was redundant: a mutant removing it survived in a first draft. Fixed before the commit.
+  - Not covered by a block 3 test: the crossfade that takes the loop's Tone, fixed high-pass and saturation out of the frozen loop. Both Freeze tests compare two renders with the same loop chain, so they cannot see it. B3 (block 4) must fail without it; its mutation is planned there.
+  - Full suite at the end of the block: debug and rtsan 188 of 188, pluginval passed on both, 448 s (budget 15 min).
+- Next session: slice 5 block 4 (B3, B4 at Space 0, 0.5 and 1, the loop DC blocker test, reviewers, /close-slice). Still waiting for the author: the SPEC 1.3 gate wording (Pending).
 
 ### Agent mistakes
 - The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
@@ -677,7 +685,7 @@ One block per session.
 - Waiting for the author (2026-12-23): the two test tiers and their CLAUDE.md wording (prototype uncommitted, times in build/notes/latest.md and in the session report); TEST_JOBS in CI (the macos-15 runner probably has 3 logical CPUs, so the default gives 1 job, a serial suite; setting `TEST_JOBS` in the workflow changes `.github/` and needs security-reviewer).
 - Author's answers (2026-12-23): the two tiers and their CLAUDE.md wording approved as proposed (6a860f3, 0c4981e): fast tier before every commit (budget 3 min, measured 30 s plus about 20 s of lint), full suite at the end of each block, before every push and in CI (budget 15 min, measured 480 s). CI sets TEST_JOBS to all the runner's CPUs (d37c29d); its time on the runner is not measured yet.
 - Security-review notes on the tiers, reported and not changed: the fast tier skips rtsan, release and pluginval, so a real-time regression in a commit only shows at the end of the block (accepted with the tiers); PRESET is not validated in scripts/test.sh (existing behaviour, local input only). TEST_JOBS has no upper bound (local input only).
-- Next session: slice 5 block 3 (Freeze).
+- Next session: slice 5 block 3 (Freeze). Done 2026-12-23, see the Block 3 notes.
 
 - SPEC 1.3 change for the input gate (agent proposal, waiting for the author):
   - Input stage: the "Freeze input gate" bullet moves to a new subsection after Pre-diffusion: `#### Freeze input gate` / `- A smoothed gain on the pre-diffusion output that fades the tank input to zero when Freeze engages and back when it releases. Fade time follows Space (see 1.4). It sits after pre-diffusion so the allpass tails do not keep feeding a lossless loop: the tank gets exactly zero.`
