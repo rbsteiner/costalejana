@@ -68,6 +68,22 @@ static_assert(
                         { return point.value >= 0.0f && point.value <= deepestModulationMs; }),
     "every depth in spaceToModulationDepthMs must lie in [0, 2] ms");
 
+// Space to int_freeze_time, in s: how long Freeze takes to engage or release
+// (SPEC 1.4). A short reverb freezes at once, a long one glides into the pad.
+inline constexpr std::array spaceToFreezeSeconds{
+    Breakpoint{.macro = 0.00f, .value = 0.02f}, // near-instant
+    Breakpoint{.macro = 0.25f, .value = 0.15f}, // quick
+    Breakpoint{.macro = 0.50f, .value = 0.5f},  // half a second
+    Breakpoint{.macro = 0.75f, .value = 1.0f},  // a second
+    Breakpoint{.macro = 1.00f, .value = 2.0f},  // slow
+};
+
+// The int_freeze_time range (SPEC 2.3). A time of zero would be a jump, which
+// clicks.
+static_assert(std::ranges::all_of(spaceToFreezeSeconds, [](const Breakpoint& point)
+                                  { return point.value >= 0.02f && point.value <= 2.0f; }),
+              "every time in spaceToFreezeSeconds must lie in [0.02, 2] s");
+
 // Shimmer to int_shimmer_amount: the share of shifted signal in the line that
 // carries the shimmer path (SPEC 1.3). Two thirds of the first curve: more
 // shimmer sounded metallic and detached from the reverb (sound exploration,

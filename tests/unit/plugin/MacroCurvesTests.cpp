@@ -21,6 +21,7 @@ using costalejana::macro::evaluate;
 using costalejana::macro::shimmerToAmount;
 using costalejana::macro::spaceToDecaySeconds;
 using costalejana::macro::spaceToDiffusion;
+using costalejana::macro::spaceToFreezeSeconds;
 using costalejana::macro::spaceToModulationDepthMs;
 using costalejana::macro::toneToHighCutHz;
 using costalejana::macro::toneToLowCutHz;
@@ -40,9 +41,9 @@ TEST_CASE("Macro curves: Space to decay hits every breakpoint exactly", "[unit][
 
 TEST_CASE("Macro curves: every other curve hits every breakpoint", "[unit][macro]")
 {
-    const std::array<std::span<const Breakpoint>, 5> curves{
-        spaceToDiffusion, spaceToModulationDepthMs, shimmerToAmount,
-        toneToLowCutHz,   toneToHighCutHz,
+    const std::array<std::span<const Breakpoint>, 6> curves{
+        spaceToDiffusion, spaceToModulationDepthMs, spaceToFreezeSeconds,
+        shimmerToAmount,  toneToLowCutHz,           toneToHighCutHz,
     };
     for (const auto& curve : curves)
     {
