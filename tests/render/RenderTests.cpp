@@ -1,5 +1,6 @@
 #include "dsp/SoftLimiter.h"
 #include "plugin/MacroCurves.h"
+#include "render/Fixtures.h"
 #include "render/Metrics.h"
 #include "render/Renderer.h"
 #include "render/Signals.h"
@@ -936,4 +937,77 @@ TEST_CASE("S4: after the input stops the output falls below -100 dBFS within 2 x
                         << " dBFS");
         CHECK(peak < ceiling);
     }
+}
+
+namespace
+{
+
+// B12 on one fixture. Strict reading (author, 2026-12-22): all 15 settings of
+// the fixture together, not each Shimmer value on its own. RMS over both
+// channels together, over the whole fixture. One test case per fixture, so
+// CTest runs the three renders side by side.
+void checkAutoGainSpan(const std::string& fixture)
+{
+    constexpr std::array spaceAnchors{0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+    constexpr std::array shimmerValues{0.0f, 0.5f, 1.0f};
+    constexpr float allowedSpanDb = 3.0f;
+
+    const auto audio = costalejana::render::readWav(costalejana::render::fixturePath(fixture));
+    REQUIRE_THAT(audio.sampleRate, WithinRel(sampleRate, 0.0));
+
+    std::string levels;
+    float quietestDb = std::numeric_limits<float>::max();
+    float loudestDb = std::numeric_limits<float>::lowest();
+    for (const auto shimmer : shimmerValues)
+    {
+        for (const auto space : spaceAnchors)
+        {
+            const auto output = renderThroughProcessor(
+                audio.samples, {
+                                   .sampleRate = sampleRate,
+                                   .blockSizes = BlockSizes::fixed(512),
+                                   .parameters =
+                                       {
+                                           {.id = "space", .value = space},
+                                           {.id = "shimmer", .value = shimmer},
+                                           {.id = "tone", .value = 0.5f},
+                                           {.id = "interval", .value = 2.0f}, // Octave + Fifth
+                                           {.id = "freeze", .value = 0.0f},
+                                           {.id = "mix", .value = 1.0f},
+                                       },
+                                   .changes = {},
+                               });
+            const auto left = output.getRMSLevel(0, 0, output.getNumSamples());
+            const auto right = output.getRMSLevel(1, 0, output.getNumSamples());
+            const auto rmsDb = juce::Decibels::gainToDecibels(
+                std::sqrt(((left * left) + (right * right)) / 2.0f), -200.0f);
+            quietestDb = std::min(quietestDb, rmsDb);
+            loudestDb = std::max(loudestDb, rmsDb);
+            levels += "shimmer " + std::to_string(shimmer) + " space " + std::to_string(space) +
+                      ": " + std::to_string(rmsDb) + " dBFS\n";
+        }
+    }
+
+    INFO(fixture << "; Tone 0.5, Octave + Fifth, Mix 1, blocks of 512; wet RMS:\n" << levels);
+    CHECK(loudestDb - quietestDb <= allowedSpanDb);
+}
+
+} // namespace
+
+TEST_CASE("B12: auto gain keeps guitar_chord's wet RMS within 3 dB across Space and Shimmer",
+          "[render]")
+{
+    checkAutoGainSpan("guitar_chord.wav");
+}
+
+TEST_CASE("B12: auto gain keeps volca_drone's wet RMS within 3 dB across Space and Shimmer",
+          "[render]")
+{
+    checkAutoGainSpan("volca_drone.wav");
+}
+
+TEST_CASE("B12: auto gain keeps guitar_phrase's wet RMS within 3 dB across Space and Shimmer",
+          "[render]")
+{
+    checkAutoGainSpan("guitar_phrase.wav");
 }
