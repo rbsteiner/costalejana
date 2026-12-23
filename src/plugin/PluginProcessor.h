@@ -68,7 +68,8 @@ private:
     [[nodiscard]] dsp::FdnTank::StereoSample nextWetSample(float input) noexcept;
     // The shimmer path and the loop chain (SPEC 1.3), on one tank line.
     [[nodiscard]] float
-    processLoopLine(float sample, const dsp::ToneFilter::Coefficients& toneCoefficients) noexcept;
+    processLoopLine(float sample, float shimmerNow,
+                    const dsp::ToneFilter::Coefficients& toneCoefficients) noexcept;
 
     juce::AudioProcessorValueTreeState parameterState;
     // Owned by parameterState; read on the audio thread without locking.

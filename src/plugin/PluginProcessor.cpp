@@ -204,6 +204,8 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     // stay within its curve's range (positive RT60, diffusion below 1,
     // depth within what the tank was prepared for).
     const auto spaceNow = std::clamp(spaceLevel.getNextValue(), 0.0f, 1.0f);
+    // Clamped like the rest: above 1 the amount would amplify the loop.
+    const auto shimmerNow = std::clamp(shimmerLevel.getNextValue(), 0.0f, 1.0f);
     const auto toneNow = std::clamp(toneLevel.getNextValue(), 0.0f, 1.0f);
     const auto diffusion = macro::evaluate(macro::spaceToDiffusion, spaceNow);
     const auto depthSamples =
@@ -219,23 +221,23 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     const auto diffused = preDiffuser.process(input, diffusion);
     auto reading = tank.read(macro::tankSize, decaySecondsFor(spaceNow), depthSamples);
     reading.feedback[shimmerLine] =
-        processLoopLine(reading.feedback[shimmerLine], toneCoefficients);
+        processLoopLine(reading.feedback[shimmerLine], shimmerNow, toneCoefficients);
     tank.write(diffused, reading.feedback);
 
+    // Space and Shimmer are smoothed, so the gain follows them without a jump.
+    const auto autoGain = std::pow(10.0f, macro::wetGainDb(spaceNow, shimmerNow) / 20.0f);
     return {
         .left = dsp::softLimiter::process(
-            leftToneFilter.process(reading.output.left, toneCoefficients)),
+            leftToneFilter.process(reading.output.left, toneCoefficients) * autoGain),
         .right = dsp::softLimiter::process(
-            rightToneFilter.process(reading.output.right, toneCoefficients)),
+            rightToneFilter.process(reading.output.right, toneCoefficients) * autoGain),
     };
 }
 
 float PluginProcessor::processLoopLine(
-    float sample, const dsp::ToneFilter::Coefficients& toneCoefficients) noexcept
+    float sample, float shimmerNow, const dsp::ToneFilter::Coefficients& toneCoefficients) noexcept
 {
-    // Clamped like the rest: above 1 the amount or a gain would amplify the
-    // loop.
-    const auto shimmerNow = std::clamp(shimmerLevel.getNextValue(), 0.0f, 1.0f);
+    // Clamped like the rest: above 1 a gain would amplify the loop.
     const dsp::ShimmerPath::VoiceGains voiceGains{
         .octave = std::clamp(octaveGain.getNextValue(), 0.0f, 1.0f),
         .fifth = std::clamp(fifthGain.getNextValue(), 0.0f, 1.0f),

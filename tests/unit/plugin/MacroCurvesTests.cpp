@@ -24,6 +24,8 @@ using costalejana::macro::spaceToDiffusion;
 using costalejana::macro::spaceToModulationDepthMs;
 using costalejana::macro::toneToHighCutHz;
 using costalejana::macro::toneToLowCutHz;
+using costalejana::macro::wetGainDb;
+using costalejana::macro::wetGainTable;
 
 } // namespace
 
@@ -119,4 +121,39 @@ TEST_CASE("Macro curves: values outside the table hold the end values", "[unit][
     CHECK_THAT(evaluate(spaceToDecaySeconds, 2.0f), WithinULP(last, 0));
     CHECK_THAT(evaluate(spaceToDecaySeconds, std::numeric_limits<float>::quiet_NaN()),
                WithinULP(first, 0));
+}
+
+TEST_CASE("Auto gain: every cell of the table is hit exactly", "[unit][macro]")
+{
+    for (const auto& row : wetGainTable)
+    {
+        for (const auto& [space, gain] : row.spaceToGainDb)
+        {
+            INFO("Shimmer " << row.shimmer << ", Space " << space);
+            CHECK_THAT(wetGainDb(space, row.shimmer), WithinULP(gain, 0));
+        }
+    }
+}
+
+TEST_CASE("Auto gain: between cells the gain is bilinear", "[unit][macro]")
+{
+    // Halfway between Space 0 and 0.25 and between Shimmer 0 and 0.5: the
+    // mean of the four surrounding cells.
+    const auto& low = wetGainTable[0].spaceToGainDb;
+    const auto& high = wetGainTable[1].spaceToGainDb;
+    const auto expected = (low[0].value + low[1].value + high[0].value + high[1].value) / 4.0f;
+
+    CHECK_THAT(wetGainDb(0.125f, 0.25f), WithinRel(expected, 1e-5f));
+}
+
+TEST_CASE("Auto gain: outside the table the end values hold", "[unit][macro]")
+{
+    const auto& first = wetGainTable.front().spaceToGainDb;
+    const auto& last = wetGainTable.back().spaceToGainDb;
+
+    CHECK_THAT(wetGainDb(-1.0f, -1.0f), WithinULP(first.front().value, 0));
+    CHECK_THAT(wetGainDb(2.0f, 2.0f), WithinULP(last.back().value, 0));
+    CHECK_THAT(
+        wetGainDb(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN()),
+        WithinULP(first.front().value, 0));
 }

@@ -1,5 +1,6 @@
 #include "MacroCurves.h"
 
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -32,6 +33,20 @@ float evaluate(std::span<const Breakpoint> curve, float macroValue) noexcept
     }
 
     return curve.back().value;
+}
+
+float wetGainDb(float space, float shimmer) noexcept
+{
+    // The gain along Space at each row's Shimmer, as a curve along Shimmer.
+    std::array<Breakpoint, wetGainTable.size()> alongShimmer{};
+    for (std::size_t row = 0; row < wetGainTable.size(); ++row)
+    {
+        alongShimmer[row] = {
+            .macro = wetGainTable[row].shimmer,
+            .value = evaluate(wetGainTable[row].spaceToGainDb, space),
+        };
+    }
+    return evaluate(alongShimmer, shimmer);
 }
 
 } // namespace costalejana::macro

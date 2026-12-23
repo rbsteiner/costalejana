@@ -110,6 +110,77 @@ static_assert(std::ranges::all_of(toneToLowCutHz,
                                       [](const Breakpoint& point) { return point.value > 0.0f; }),
               "every cutoff in toneToLowCutHz and toneToHighCutHz must be positive");
 
+// Automatic gain compensation (SPEC 1.3, wet output chain, item 3): the gain,
+// in dB, applied to the wet signal before the limiter, so that the wet level
+// stays roughly the same whatever Space and Shimmer are. Space raises the wet
+// level by 10 to 13 dB from 0 to 1, and Shimmer lowers it by up to 2.3 dB.
+// Each gain is the target level, a mean wet RMS of -26 dBFS (chosen by the
+// author's ear, 2026-12-22), minus the mean wet RMS of the three recorded
+// fixtures measured at that setting (Tone 0.5, Octave + Fifth, Mix 1; slice 5
+// block 1 in PROCESS.md). Recalibrate whenever a Space or Shimmer curve or the
+// tank changes.
+struct WetGainRow
+{
+    float shimmer = 0.0f; // the Shimmer value this row holds
+    std::array<Breakpoint, 5> spaceToGainDb{};
+};
+
+inline constexpr std::array wetGainTable{
+    WetGainRow{
+        .shimmer = 0.0f,
+        .spaceToGainDb =
+            {
+                {
+                    {.macro = 0.00f, .value = 5.5f},
+                    {.macro = 0.25f, .value = 3.1f},
+                    {.macro = 0.50f, .value = 0.6f},
+                    {.macro = 0.75f, .value = -2.0f},
+                    {.macro = 1.00f, .value = -5.8f},
+                },
+            },
+    },
+    WetGainRow{
+        .shimmer = 0.5f,
+        .spaceToGainDb =
+            {
+                {
+                    {.macro = 0.00f, .value = 5.6f},
+                    {.macro = 0.25f, .value = 3.4f},
+                    {.macro = 0.50f, .value = 1.0f},
+                    {.macro = 0.75f, .value = -1.1f},
+                    {.macro = 1.00f, .value = -4.0f},
+                },
+            },
+    },
+    WetGainRow{
+        .shimmer = 1.0f,
+        .spaceToGainDb =
+            {
+                {
+                    {.macro = 0.00f, .value = 5.7f},
+                    {.macro = 0.25f, .value = 3.6f},
+                    {.macro = 0.50f, .value = 1.4f},
+                    {.macro = 0.75f, .value = -1.0f},
+                    {.macro = 1.00f, .value = -3.6f},
+                },
+            },
+    },
+};
+
+// wetGainDb interpolates between rows and between breakpoints, which needs
+// both sorted, with no two at the same value.
+static_assert(std::ranges::adjacent_find(wetGainTable, std::ranges::greater_equal{},
+                                         &WetGainRow::shimmer) == wetGainTable.end(),
+              "the rows of wetGainTable must be in strictly increasing Shimmer order");
+static_assert(std::ranges::all_of(wetGainTable,
+                                  [](const WetGainRow& row)
+                                  {
+                                      return std::ranges::adjacent_find(
+                                                 row.spaceToGainDb, std::ranges::greater_equal{},
+                                                 &Breakpoint::macro) == row.spaceToGainDb.end();
+                                  }),
+              "the breakpoints of each row must be in strictly increasing Space order");
+
 // Fixed internal values (SPEC 2.4): not driven by any macro in v1, tuned once
 // by ear.
 // int_size, the factor that scales the FDN line lengths: about 65 to 195 ms.
@@ -133,5 +204,10 @@ static_assert(loopSaturationDrive >= 0.0f && loopSaturationDrive <= 1.0f,
 // value, with no two at the same one. Each breakpoint is hit exactly; outside
 // the first and last ones the end value holds. NaN gives the first value.
 [[nodiscard]] float evaluate(std::span<const Breakpoint> curve, float macroValue) noexcept;
+
+// The auto gain in dB at `space` and `shimmer`: each row's curve is evaluated
+// at `space`, then the rows are interpolated linearly along Shimmer, with the
+// same rules as evaluate().
+[[nodiscard]] float wetGainDb(float space, float shimmer) noexcept;
 
 } // namespace costalejana::macro
