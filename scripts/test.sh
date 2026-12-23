@@ -4,7 +4,8 @@
 # errors and failing tests only.
 #
 # By default it runs the debug preset and then the rtsan preset, which needs
-# Homebrew LLVM (SPEC 4.5). PRESET=<name> runs only that preset.
+# Homebrew LLVM (SPEC 4.5). PRESET=<name> runs only that preset. TEST_JOBS=<n>
+# sets how many tests run at once (default: logical CPUs minus 2, at least 1).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,11 +44,9 @@ run_preset() {
         exit 1
     fi
 
-    # Unit and render tests (Catch2, registered with CTest), one per logical
-    # CPU in parallel: each test case is its own process, and run one after
-    # the other the suite took over 35 minutes (PROCESS.md, slice 5 block 2).
-    local jobs
-    jobs="$(getconf _NPROCESSORS_ONLN)"
+    # Unit and render tests (Catch2, registered with CTest), in parallel: each
+    # test case is its own process, and run one after the other the suite
+    # took over 35 minutes (PROCESS.md, slice 5 block 2).
     if ! ctest --test-dir "build/$preset" --output-on-failure --parallel "$jobs" \
         >"$log_dir/ctest.log" 2>&1; then
         echo "test [$preset]: unit or render tests failed (full log: $log_dir/ctest.log)" >&2
@@ -60,6 +59,21 @@ run_preset() {
 
     scripts/pluginval.sh "$preset"
 }
+
+# Parallel CTest jobs: TEST_JOBS if set, otherwise the logical CPUs minus 2,
+# so the machine stays usable while the suite runs.
+if [[ -n "${TEST_JOBS:-}" ]]; then
+    if [[ ! "$TEST_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+        echo "test: TEST_JOBS must be a positive whole number, got '$TEST_JOBS'" >&2
+        exit 1
+    fi
+    jobs="$TEST_JOBS"
+else
+    jobs=$(($(getconf _NPROCESSORS_ONLN) - 2))
+    if ((jobs < 1)); then
+        jobs=1
+    fi
+fi
 
 if [[ -n "${PRESET:-}" ]]; then
     run_preset "$PRESET"

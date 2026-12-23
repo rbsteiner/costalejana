@@ -96,6 +96,7 @@ Filled in during slice 0:
 - Configure and build: `cmake --preset debug && cmake --build --preset debug`
 - Enable the versioned git hooks once per clone: `git config core.hooksPath .githooks`
 - Run all tests: `scripts/test.sh`
+  - Parallel test jobs: `TEST_JOBS=<n> scripts/test.sh` (default: logical CPUs minus 2, at least 1, so the Mac stays usable).
 - Run pluginval: `scripts/pluginval.sh [preset]` (default `debug`; build the preset first)
 - Prove tests by mutation: `scripts/mutate.py MUTATIONS_JSON TEST_SPEC [--preset NAME]` (mutated files must be committed first; see the script header)
 - Render a scenario: not available yet. The `costalejana-render` executable is deferred (PROCESS.md, slice 1 plan decisions); render tests use the render library through `scripts/test.sh`.
