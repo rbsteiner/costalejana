@@ -11,6 +11,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <span>
 
@@ -379,9 +380,14 @@ bool PluginProcessor::producesMidi() const
 
 // Twice the current RT60 of Space: S4 expects the tail below -100 dBFS by
 // then, while at one RT60 (-60 dB) it can still be heard, and a host
-// bouncing the track would cut it.
+// bouncing the track would cut it. Frozen, the pad never ends (the JUCE VST3
+// wrapper reports an infinite tail as kInfiniteTail).
 double PluginProcessor::getTailLengthSeconds() const
 {
+    if (isFreezeSet())
+    {
+        return std::numeric_limits<double>::infinity();
+    }
     return 2.0 * static_cast<double>(decaySecondsFor(space->load()));
 }
 

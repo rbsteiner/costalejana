@@ -1,3 +1,4 @@
+#include "plugin/PluginProcessor.h"
 #include "render/Renderer.h"
 #include "render/Signals.h"
 
@@ -129,4 +130,16 @@ TEST_CASE("Freeze: once frozen, Space, Shimmer and Interval leave the pad alone"
     REQUIRE(peakFrom(still, frozenFromSeconds) > 1e-3f);
     // Bit-identical: frozen, the weights are exactly 0 and 1.
     CHECK_THAT(maxDifferenceFrom(still, moved, frozenFromSeconds), WithinAbs(0.0, 0.0));
+}
+
+TEST_CASE("Freeze: the reported tail is infinite while Freeze is on", "[plugin][freeze]")
+{
+    costalejana::PluginProcessor processor;
+    auto* freeze = costalejana::render::findParameter(processor, "freeze");
+    REQUIRE(freeze != nullptr);
+    REQUIRE(std::isfinite(processor.getTailLengthSeconds()));
+
+    freeze->setValueNotifyingHost(1.0f);
+    CHECK(std::isinf(processor.getTailLengthSeconds()));
+    CHECK(processor.getTailLengthSeconds() > 0.0);
 }
