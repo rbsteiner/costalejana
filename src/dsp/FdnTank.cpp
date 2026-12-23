@@ -74,26 +74,34 @@ bool FdnTank::isPrepared() const noexcept
     return sampleRate > 0.0f;
 }
 
-FdnTank::Reading FdnTank::read(float size, float rt60Seconds, float modulationDepthSamples) noexcept
+FdnTank::Reading FdnTank::read(float size, float rt60Seconds, float modulationDepthSamples,
+                               float hold) noexcept
 {
     assert(size >= minimumSize && size <= 1.0f && rt60Seconds > 0.0f);
     assert(modulationDepthSamples >= 0.0f && modulationDepthSamples <= maximumModulation);
+    assert(hold >= 0.0f && hold <= 1.0f);
 
+    // Weighted as (1 - hold) and hold, so that a hold of exactly 1 gives
+    // exactly the whole length and a gain of exactly 1 in float.
+    const auto release = 1.0f - hold;
     Reading reading;
     for (std::size_t line = 0; line < lineCount; ++line)
     {
-        auto length = fullSizeLengths[line] * size;
+        const auto baseLength = fullSizeLengths[line] * size;
+        auto freeLength = baseLength;
         if (line % 2 == 1)
         {
-            length += modulationDepthSamples * modulators[line / 2].next();
+            freeLength += modulationDepthSamples * modulators[line / 2].next();
         }
+        const auto length = (release * freeLength) + (hold * std::round(baseLength));
         const auto delayed = lines[line].readInterpolated(length);
         reading.output.left += leftSigns[line] * delayed;
         reading.output.right += rightSigns[line] * delayed;
         // From the real, modulated length, so the RT60 stays exact.
         // Recomputed every sample because the length moves (PROCESS.md,
         // slice 2 pending: revisit with P1).
-        reading.feedback[line] = loopGainForDecay(length / sampleRate, rt60Seconds) * delayed;
+        const auto gain = (release * loopGainForDecay(length / sampleRate, rt60Seconds)) + hold;
+        reading.feedback[line] = gain * delayed;
     }
 
     reading.output.left *= unitScale;

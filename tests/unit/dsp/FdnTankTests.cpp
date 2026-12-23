@@ -50,7 +50,7 @@ struct StereoSignal
 FdnTank::StereoSample processSample(FdnTank& tank, float input, float size, float rt60,
                                     float modulationDepth)
 {
-    const auto reading = tank.read(size, rt60, modulationDepth);
+    const auto reading = tank.read(size, rt60, modulationDepth, 0.0f);
     tank.write(input, reading.feedback);
     return reading.output;
 }
@@ -299,9 +299,9 @@ TEST_CASE("FDN tank: the feedback of a line already carries its decay gain", "[u
     const auto length = static_cast<int>(shortLengths[0]);
     for (int sample = 1; sample < length; ++sample)
     {
-        tank.write(0.0f, tank.read(1.0f, rt60, 0.0f).feedback);
+        tank.write(0.0f, tank.read(1.0f, rt60, 0.0f, 0.0f).feedback);
     }
-    const auto feedback = tank.read(1.0f, rt60, 0.0f).feedback;
+    const auto feedback = tank.read(1.0f, rt60, 0.0f, 0.0f).feedback;
 
     const auto decayGain = std::pow(10.0f, -3.0f * shortLengths[0] / 48000.0f / rt60);
     REQUIRE_THAT(feedback[0], WithinAbs(decayGain / std::sqrt(8.0f), 1e-6));
@@ -329,7 +329,7 @@ TEST_CASE("FDN tank: a change to one line's feedback spreads over all the lines"
     {
         // A long RT60 keeps the decay gains at 1 within the tolerance. Nothing
         // is fed back, so each line gives its share once.
-        const auto reading = tank.read(1.0f, 1.0e6f, 0.0f);
+        const auto reading = tank.read(1.0f, 1.0e6f, 0.0f, 0.0f);
         for (std::size_t line = 0; line < FdnTank::lineCount; ++line)
         {
             arrived[line] += reading.feedback[line];
@@ -349,4 +349,44 @@ TEST_CASE("FDN tank: prepared only after prepare", "[unit][dsp]")
     REQUIRE_FALSE(tank.isPrepared());
     tank.prepare(shortLengths, sampleRate, 0.0f, modulationRate);
     REQUIRE(tank.isPrepared());
+}
+
+TEST_CASE("FDN tank: at a hold of 1 the tail neither falls nor dulls", "[unit][dsp]")
+{
+    // The plugin's size gives fractional lengths, which a hold of 1 must round:
+    // read between samples, the white impulse would lose its highs on every
+    // trip. Even a long RT60 would lose 25 dB over the 25 s between the
+    // windows. Modulation must not matter at a hold of 1 either.
+    constexpr float pluginSize = 0.65f;
+    constexpr float rt60 = 60.0f;
+    const auto modulationDepth = GENERATE(0.0f, deepestModulation);
+    FdnTank tank;
+    tank.prepare(specLengths, sampleRate, deepestModulation, modulationRate);
+
+    constexpr double seconds = 30.0;
+    StereoSignal response;
+    for (std::size_t sample = 0; sample < static_cast<std::size_t>(seconds * sampleRate); ++sample)
+    {
+        const auto reading = tank.read(pluginSize, rt60, modulationDepth, 1.0f);
+        tank.write(sample == 0 ? 1.0f : 0.0f, reading.feedback);
+        response.left.push_back(reading.output.left);
+        response.right.push_back(reading.output.right);
+    }
+
+    // Windows of 5 s hold many trips around every line, so the beating
+    // between the tank's modes averages out.
+    constexpr double windowSeconds = 5.0;
+    for (const auto* output : {&response.left, &response.right})
+    {
+        const auto early = energyBetween(*output, 1.0, 1.0 + windowSeconds);
+        const auto late = energyBetween(*output, seconds - windowSeconds, seconds);
+        const auto lateHigh = energyBetween(*output, seconds - windowSeconds, seconds) -
+                              energyBetween(lowBandOf(*output), seconds - windowSeconds, seconds);
+        const auto earlyHigh = early - energyBetween(lowBandOf(*output), 1.0, 1.0 + windowSeconds);
+        INFO("modulation depth " << modulationDepth << " samples; late against early: "
+                                 << decibels(late / early) << " dB, above 500 Hz "
+                                 << decibels(lateHigh / earlyHigh) << " dB");
+        CHECK_THAT(decibels(late / early), WithinAbs(0.0, 0.5));
+        CHECK_THAT(decibels(lateHigh / earlyHigh), WithinAbs(0.0, 0.5));
+    }
 }

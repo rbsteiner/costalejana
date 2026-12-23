@@ -219,7 +219,7 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     };
 
     const auto diffused = preDiffuser.process(input, diffusion);
-    auto reading = tank.read(macro::tankSize, decaySecondsFor(spaceNow), depthSamples);
+    auto reading = tank.read(macro::tankSize, decaySecondsFor(spaceNow), depthSamples, 0.0f);
     reading.feedback[shimmerLine] =
         processLoopLine(reading.feedback[shimmerLine], shimmerNow, toneCoefficients);
     tank.write(diffused, reading.feedback);

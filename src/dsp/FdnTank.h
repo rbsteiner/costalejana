@@ -22,6 +22,12 @@ namespace costalejana::dsp
 // makes a signal travelling through it fall by 60 dB in that time, whatever
 // its length.
 //
+// Freeze (SPEC 1.4) takes a hold amount from 0 to 1. At 1 the tank is
+// lossless: every loop gain is exactly 1, and every line is read at a whole
+// number of samples, unmodulated, because an interpolated read is a gentle
+// low-pass that would darken the held pad on every trip. In between, both
+// move linearly, so a ramp of the hold amount glides from one to the other.
+//
 // A sample takes two calls: read() gives the outputs and what each line sends
 // back, and write() mixes that with the matrix and stores it. In between, the
 // caller may process a line: the shimmer path and the loop chain sit there
@@ -68,9 +74,11 @@ public:
     // line. `size` lies in [minimumSize, 1] and scales every line length.
     // `rt60Seconds` is positive. `modulationDepthSamples` lies in [0, the
     // maximum given to prepare()]: how far the odd lines may wander from their
-    // length, either way. Moves the modulation on, so call it once per sample.
-    [[nodiscard]] Reading read(float size, float rt60Seconds,
-                               float modulationDepthSamples) noexcept;
+    // length, either way. `hold` lies in [0, 1]: 0 decays at `rt60Seconds`,
+    // 1 holds (see above). Moves the modulation on, so call it once per
+    // sample.
+    [[nodiscard]] Reading read(float size, float rt60Seconds, float modulationDepthSamples,
+                               float hold) noexcept;
 
     // Second half: mixes `feedback` with the matrix and stores it with the
     // input. Processing a line in between must not add energy to it, or the
