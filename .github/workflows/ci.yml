@@ -51,6 +51,12 @@ jobs:
             exit 1
           fi
 
+      # scripts/test.sh leaves two logical CPUs free by default to keep the
+      # author's Mac usable; nobody uses the runner, so the tests get all of
+      # its CPUs.
+      - name: Use every runner CPU for tests
+        run: echo "TEST_JOBS=$(getconf _NPROCESSORS_ONLN)" >>"$GITHUB_ENV"
+
       # Each preset runs build, unit and render tests, then pluginval with
       # the fixed seed, which is the reproducible gate.
       - name: Test (debug)
