@@ -623,6 +623,23 @@ One block per session.
   - No other test changed with +5.5 dB at Space 0 (S4 and the tests below the limiter's knee included).
   - Gains (dB; Space 0, 0.25, 0.5, 0.75, 1): Shimmer 0: 5.5, 3.1, 0.6, -2.0, -5.8; Shimmer 0.5: 5.6, 3.4, 1.0, -1.1, -4.0; Shimmer 1: 5.7, 3.6, 1.4, -1.0, -3.6. Each is -26 dBFS minus the mean of the block 1 wet RMS of the three fixtures, rounded to 0.1 dB.
   - Suite time: B12 alone took 354 s in Debug, and the serial suite grew from 25:44 to 37:20 (debug and rtsan, pluginval included). The author asked for parallel CTest (8ddd87b, then 65312d9: TEST_JOBS, default logical CPUs minus 2), B12 split per fixture, and two test tiers (proposal pending, see Pending). With 6 jobs: 413 s before auto gain, 577 s and 487 s with B12 (two runs).
+- Block 3 plan (approved by the author, 2026-12-23). One freeze amount `f` (0 free, 1 frozen) drives everything, ramped by a `ParameterSmoother` (smoothstep) over `int_freeze_time` at the smoothed Space of the moment Freeze changes; the time is read once per change (author). Weights are written as (1 - f) and f so that f = 1 gives each end value exactly in float. At f = 1:
+  - Tank input x (1 - f), gated after the pre-diffuser so the tank gets exactly 0 (author; SPEC 1.3 wording and diagram proposed, see Pending).
+  - Shimmer amount x (1 - f); modulation depth x (1 - f).
+  - Loop gain (1 - f) g + f: exactly 1.
+  - Line lengths (1 - f) x (modulated fractional length) + f x round(base length): whole samples. Pitch drift during the transition below 1 cent.
+  - Loop chain: (1 - f) x sat(tone(x)) + f x x, then the DC blocker; the filters keep running.
+  - Auto gain (1 - f) x live + f x held; held is captured when Freeze engages, from the gain in effect, so engaging again mid-ramp does not jump.
+  - The wet output Tone stays live. `getTailLengthSeconds` is infinite while Freeze is on (the pinned JUCE VST3 wrapper maps an infinite tail to `kInfiniteTail`).
+  - Risk (agent, accepted): crossfading the filtered and unfiltered loop signal may dip the level during the transition. B4 measures it in block 4; an audible dip is judged by ear (author).
+  - Commits:
+    1. docs: this plan.
+    2. feat: the `int_freeze_time` curve (SPEC 2.4), with a test.
+    3. feat: `ParameterSmoother::setRampLength`, the length of the next ramp, without a jump, with a test.
+    4. feat: `FdnTank::read` takes a hold amount; test: hold 1, no input, energy constant over 30 s, proven by mutation (gain not 1; lengths not rounded).
+    5. feat: processor wiring; tests, each proven by mutation: frozen, noise in gives the same output as silence in; frozen, moving Space and Shimmer does not change the output (held auto gain included).
+    6. feat: infinite tail while frozen, with a test.
+    7. docs: results here.
 
 ### Agent mistakes
 - The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
@@ -662,3 +679,6 @@ One block per session.
 - Security-review notes on the tiers, reported and not changed: the fast tier skips rtsan, release and pluginval, so a real-time regression in a commit only shows at the end of the block (accepted with the tiers); PRESET is not validated in scripts/test.sh (existing behaviour, local input only). TEST_JOBS has no upper bound (local input only).
 - Next session: slice 5 block 3 (Freeze).
 
+- SPEC 1.3 change for the input gate (agent proposal, waiting for the author):
+  - Input stage: the "Freeze input gate" bullet moves to a new subsection after Pre-diffusion: `#### Freeze input gate` / `- A smoothed gain on the pre-diffusion output that fades the tank input to zero when Freeze engages and back when it releases. Fade time follows Space (see 1.4). It sits after pre-diffusion so the allpass tails do not keep feeding a lossless loop: the tank gets exactly zero.`
+  - Diagram 1.1: `pre-diffusion --> gate --> (+)`, with `(Freeze)` under `gate`; the parts to the right shift by 9 columns (full text in build/notes/latest.md).
