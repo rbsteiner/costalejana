@@ -103,7 +103,8 @@ PluginProcessor::PluginProcessor()
       shimmer(rawValueOf(parameterState, parameters::id::shimmer)),
       tone(rawValueOf(parameterState, parameters::id::tone)),
       mix(rawValueOf(parameterState, parameters::id::mix)),
-      interval(rawValueOf(parameterState, parameters::id::interval))
+      interval(rawValueOf(parameterState, parameters::id::interval)),
+      freeze(rawValueOf(parameterState, parameters::id::freeze))
 {
 }
 
@@ -171,6 +172,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
     {
         smoother->reset(rampSamples);
     }
+
+    // Freeze too starts where it is set, without a transition.
+    freezeOn = isFreezeSet();
+    freezeAmount.setCurrentAndTargetValue(freezeOn ? 1.0f : 0.0f);
+    currentSpace = space->load();
+    currentWetGainDb = macro::wetGainDb(currentSpace, shimmer->load());
+    heldWetGainDb = currentWetGainDb;
 }
 
 void PluginProcessor::releaseResources() {}
@@ -196,6 +204,32 @@ void PluginProcessor::updateSmootherTargets() noexcept
     fifthGain.setTargetValue(voiceGains.fifth);
 }
 
+bool PluginProcessor::isFreezeSet() const noexcept
+{
+    // A bool parameter holds 0 or 1; the middle splits any value between.
+    return freeze->load() >= 0.5f;
+}
+
+void PluginProcessor::updateFreezeTarget() noexcept
+{
+    const auto freezeSet = isFreezeSet();
+    if (freezeSet == freezeOn)
+    {
+        return;
+    }
+    freezeOn = freezeSet;
+    // Read once per change: moving Space during the transition does not
+    // change its length (author, 2026-12-23).
+    const auto seconds = macro::evaluate(macro::spaceToFreezeSeconds, currentSpace);
+    freezeAmount.setRampLength(rampSamplesFor(seconds, currentSampleRate));
+    if (freezeOn)
+    {
+        // The gain in effect, so engaging again during a release does not jump.
+        heldWetGainDb = currentWetGainDb;
+    }
+    freezeAmount.setTargetValue(freezeOn ? 1.0f : 0.0f);
+}
+
 dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
 {
     const auto sampleRate = static_cast<float>(currentSampleRate);
@@ -204,10 +238,16 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     // stay within its curve's range (positive RT60, diffusion below 1,
     // depth within what the tank was prepared for).
     const auto spaceNow = std::clamp(spaceLevel.getNextValue(), 0.0f, 1.0f);
+    currentSpace = spaceNow;
+    // Weighted as (1 - hold) and hold everywhere, so that a hold of exactly 1
+    // gives exactly the frozen values in float (SPEC 1.4).
+    const auto hold = std::clamp(freezeAmount.getNextValue(), 0.0f, 1.0f);
+    const auto release = 1.0f - hold;
     // Clamped like the rest: above 1 the amount would amplify the loop.
     const auto shimmerNow = std::clamp(shimmerLevel.getNextValue(), 0.0f, 1.0f);
     const auto toneNow = std::clamp(toneLevel.getNextValue(), 0.0f, 1.0f);
     const auto diffusion = macro::evaluate(macro::spaceToDiffusion, spaceNow);
+    // The tank takes the modulation away itself as it holds.
     const auto depthSamples =
         macro::evaluate(macro::spaceToModulationDepthMs, spaceNow) * sampleRate / 1000.0f;
     const dsp::ToneFilter::Coefficients toneCoefficients{
@@ -218,14 +258,18 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
             macro::evaluate(macro::toneToHighCutHz, toneNow), sampleRate),
     };
 
-    const auto diffused = preDiffuser.process(input, diffusion);
-    auto reading = tank.read(macro::tankSize, decaySecondsFor(spaceNow), depthSamples, 0.0f);
+    // The Freeze input gate sits after pre-diffusion, so that no allpass tail
+    // keeps feeding a frozen, lossless tank (author, 2026-12-23).
+    const auto gatedInput = release * preDiffuser.process(input, diffusion);
+    auto reading = tank.read(macro::tankSize, decaySecondsFor(spaceNow), depthSamples, hold);
     reading.feedback[shimmerLine] =
-        processLoopLine(reading.feedback[shimmerLine], shimmerNow, toneCoefficients);
-    tank.write(diffused, reading.feedback);
+        processLoopLine(reading.feedback[shimmerLine], shimmerNow, toneCoefficients, hold);
+    tank.write(gatedInput, reading.feedback);
 
     // Space and Shimmer are smoothed, so the gain follows them without a jump.
-    const auto autoGain = std::pow(10.0f, macro::wetGainDb(spaceNow, shimmerNow) / 20.0f);
+    // While frozen it holds the gain the pad had when Freeze engaged.
+    currentWetGainDb = (release * macro::wetGainDb(spaceNow, shimmerNow)) + (hold * heldWetGainDb);
+    const auto autoGain = std::pow(10.0f, currentWetGainDb / 20.0f);
     return {
         .left = dsp::softLimiter::process(
             leftToneFilter.process(reading.output.left, toneCoefficients) * autoGain),
@@ -234,19 +278,27 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     };
 }
 
-float PluginProcessor::processLoopLine(
-    float sample, float shimmerNow, const dsp::ToneFilter::Coefficients& toneCoefficients) noexcept
+float PluginProcessor::processLoopLine(float sample, float shimmerNow,
+                                       const dsp::ToneFilter::Coefficients& toneCoefficients,
+                                       float hold) noexcept
 {
+    const auto release = 1.0f - hold;
     // Clamped like the rest: above 1 a gain would amplify the loop.
     const dsp::ShimmerPath::VoiceGains voiceGains{
         .octave = std::clamp(octaveGain.getNextValue(), 0.0f, 1.0f),
         .fifth = std::clamp(fifthGain.getNextValue(), 0.0f, 1.0f),
     };
+    // Frozen, the shimmer path leaves the loop: the pad holds still.
     const auto shimmered = shimmerPath.process(
-        sample, macro::evaluate(macro::shimmerToAmount, shimmerNow), voiceGains);
+        sample, release * macro::evaluate(macro::shimmerToAmount, shimmerNow), voiceGains);
+    // Frozen, the Tone tilt, the fixed high-pass and the saturation are
+    // crossfaded out: in a lossless loop they would keep taking energy away.
+    // They keep running, so releasing Freeze does not jump. The DC blocker
+    // stays (SPEC 1.4).
     const auto toned = loopToneFilter.process(shimmered, toneCoefficients);
     const auto saturated = dsp::loopSaturation::process(toned, macro::loopSaturationDrive);
-    return loopDcBlocker.highPass(saturated, dcBlockerCoefficient);
+    const auto chained = (release * saturated) + (hold * shimmered);
+    return loopDcBlocker.highPass(chained, dcBlockerCoefficient);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
@@ -275,6 +327,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     // Parameters change between blocks; the smoothers spread each change over
     // their ramp time, sample by sample.
     updateSmootherTargets();
+    updateFreezeTarget();
 
     const auto numSamples = static_cast<std::size_t>(buffer.getNumSamples());
     const std::span left(buffer.getWritePointer(0), numSamples);

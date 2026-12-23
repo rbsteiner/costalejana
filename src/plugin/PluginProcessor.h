@@ -14,10 +14,10 @@
 namespace costalejana
 {
 
-// Slice 4 (SPEC 4.9): the wet path is pre-diffusion into an 8-line FDN tank,
-// one line of which goes through the shimmer path and the loop chain on every
-// trip, and then the wet output chain. Mix blends it with the dry input.
-// Freeze has no effect yet.
+// The wet path is pre-diffusion into an 8-line FDN tank, one line of which
+// goes through the shimmer path and the loop chain on every trip, and then
+// the wet output chain. Mix blends it with the dry input. Freeze holds the
+// tank's content as an endless pad (SPEC 1.4).
 class PluginProcessor final : public juce::AudioProcessor
 {
 public:
@@ -63,13 +63,18 @@ public:
 private:
     // Aims every smoother at the current parameter values.
     void updateSmootherTargets() noexcept;
+    // Starts the Freeze transition when Freeze changes.
+    void updateFreezeTarget() noexcept;
+    // Freeze as the parameter sets it now, transition aside.
+    [[nodiscard]] bool isFreezeSet() const noexcept;
     // One sample of the mono input in, the two wet outputs out, with every
     // smoother but Mix moved on by one sample.
     [[nodiscard]] dsp::FdnTank::StereoSample nextWetSample(float input) noexcept;
     // The shimmer path and the loop chain (SPEC 1.3), on one tank line.
-    [[nodiscard]] float
-    processLoopLine(float sample, float shimmerNow,
-                    const dsp::ToneFilter::Coefficients& toneCoefficients) noexcept;
+    // `hold` is the Freeze amount, 0 free and 1 frozen.
+    [[nodiscard]] float processLoopLine(float sample, float shimmerNow,
+                                        const dsp::ToneFilter::Coefficients& toneCoefficients,
+                                        float hold) noexcept;
 
     juce::AudioProcessorValueTreeState parameterState;
     // Owned by parameterState; read on the audio thread without locking.
@@ -78,6 +83,7 @@ private:
     std::atomic<float>* tone = nullptr;
     std::atomic<float>* mix = nullptr;
     std::atomic<float>* interval = nullptr;
+    std::atomic<float>* freeze = nullptr;
 
     dsp::PreDiffuser preDiffuser;
     dsp::FdnTank tank;
@@ -98,6 +104,16 @@ private:
     // Interval is a choice: what ramps is the gain of each voice.
     dsp::ParameterSmoother octaveGain;
     dsp::ParameterSmoother fifthGain;
+    // Freeze, from 0 (free) to 1 (frozen), over the transition time that
+    // Space sets at the moment Freeze changes (SPEC 1.4).
+    dsp::ParameterSmoother freezeAmount;
+    bool freezeOn = false;
+    // Space as last used, which sets the length of the next Freeze transition.
+    float currentSpace = 0.0f;
+    // The auto gain in dB on the last sample, and the gain the frozen pad
+    // keeps: moving Space or Shimmer while frozen leaves its level alone.
+    float currentWetGainDb = 0.0f;
+    float heldWetGainDb = 0.0f;
     double currentSampleRate = 0.0;
 
     JUCE_LEAK_DETECTOR(PluginProcessor)

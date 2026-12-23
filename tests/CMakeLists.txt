@@ -18,6 +18,7 @@ add_executable(CostalejanaTests
     unit/dsp/ToneFilterTests.cpp
     unit/plugin/MacroCurvesTests.cpp
     unit/plugin/ParametersTests.cpp
+    unit/plugin/FreezeTests.cpp
     unit/plugin/PluginProcessorTests.cpp
     unit/plugin/StateTests.cpp
     unit/render/ClickDetectorTests.cpp
