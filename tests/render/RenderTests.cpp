@@ -1031,9 +1031,10 @@ constexpr double freezeHoldWindowSeconds = 2.0;
                                        costalejana::macro::spaceToFreezeSeconds, freezeHoldSpace));
 }
 
-// The first seconds of the fixture, then silence (frozen, the input no longer
-// reaches the pad anyway), with Freeze engaging when the fixture stops.
-[[nodiscard]] juce::AudioBuffer<float> renderFrozenFixture(const std::string& fixture)
+// The first seconds of the fixture raised by `gainDb`, then silence (frozen,
+// the input no longer reaches the pad anyway), with Freeze engaging when the
+// fixture stops.
+[[nodiscard]] juce::AudioBuffer<float> renderFrozenFixture(const std::string& fixture, float gainDb)
 {
     // One spare window at the end, so the last measured one is whole.
     const auto renderLengthSeconds =
@@ -1053,6 +1054,7 @@ constexpr double freezeHoldWindowSeconds = 2.0;
     {
         input.copyFrom(channel, 0, audio.samples, channel, 0, playSamples);
     }
+    input.applyGain(juce::Decibels::decibelsToGain(gainDb));
 
     return renderThroughProcessor(
         input, {
@@ -1115,14 +1117,14 @@ struct HoldDrift
 // B3 on one fixture: each 2 s window within 1 dB and 10 % centroid of the
 // first, over 60 s from the end of the transition. One test case per
 // fixture, so CTest runs the three renders side by side.
-void checkFreezeHold(const std::string& fixture)
+void checkFreezeHold(const std::string& fixture, float gainDb = 0.0f)
 {
-    const auto output = renderFrozenFixture(fixture);
+    const auto output = renderFrozenFixture(fixture, gainDb);
     for (int channel = 0; channel < 2; ++channel)
     {
         const auto drift = measureHoldDrift(output, channel);
-        INFO(fixture << ", channel " << channel << "; " << freezeHoldPlaySeconds
-                     << " s played, then Freeze; Space " << freezeHoldSpace
+        INFO(fixture << " at " << gainDb << " dB, channel " << channel << "; "
+                     << freezeHoldPlaySeconds << " s played, then Freeze; Space " << freezeHoldSpace
                      << ", Shimmer 0.4, Tone 0.5, Octave + Fifth, Mix 1, blocks of 512; "
                      << "2 s windows from the end of the transition:\n"
                      << drift.windows);
@@ -1148,6 +1150,19 @@ TEST_CASE("B3: a frozen volca_drone holds its level and colour for 60 s", "[rend
 TEST_CASE("B3: a frozen guitar_phrase holds its level and colour for 60 s", "[render][slow]")
 {
     checkFreezeHold("guitar_phrase.wav");
+}
+
+// SPEC 1.4, point 6: frozen, the saturation leaves the loop, or a loud pad
+// would fade. At the recorded level the saturation barely acts, so B3 alone
+// cannot see it: the loudest fixture, 12 dB up (input peak +5.9 dBFS), makes
+// a saturation left in the frozen loop fail (2.2 dB), and the limiter of the
+// wet output is not reached yet (its peak stays at -1 dBFS). At 0 dBFS peak
+// (+6 dB) the fall stays under 1 dB, and at +24 dB the limiter hides it
+// (block 4 measurements, 2026-12-24).
+TEST_CASE("B3: a frozen volca_drone 12 dB up holds its level: no saturation in the frozen loop",
+          "[render][slow]")
+{
+    checkFreezeHold("volca_drone.wav", 12.0f);
 }
 
 namespace
