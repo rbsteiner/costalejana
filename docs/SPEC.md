@@ -29,8 +29,8 @@ input ---------->+--> sum to mono --> pre-diffusion --> gate --> (+) --> 8 delay
                                                                                   |      v 1 line
                                                                              loop chain <-- shimmer path
                                                                              (HPF, Tone tilt,  (low-pass, granular pitch
-                                                                              saturation,       shifter, 2 voices,
-                                                                              DC blocker)       amount = Shimmer)
+                                                                              saturation)       shifter, 2 voices,
+                                                                                                amount = Shimmer)
 ```
 
 ### 1.2 Bus layout
@@ -77,13 +77,14 @@ In this order:
 1. **High-pass filter, fixed**, first order (*indicative:* around 100 Hz). Limits low-end build-up. Not user-controllable in v1.
 2. **Tone tilt**: first-order low cut and high cut moving together, driven by Tone.
 3. **Soft saturation**, `tanh(k x) / k` with `k` = `int_saturation_drive` (0 = no saturation). Adds warmth. It never amplifies.
-4. **DC blocker**: first-order high-pass (*indicative:* 5 Hz).
+
+No DC blocker: the fixed high-pass runs before the saturation, so the saturation never sees DC, and while frozen DC can neither enter (gated input) nor be made (saturation bypassed). The DC that the input leaves in the lines stays bounded, and the wet output chain removes it (slice 5 measurements, 2026-12-24).
 
 The loop does not rely on the saturation for stability: every line has a decay gain below 1 (Freeze aside), the matrix preserves energy, and no stage of the loop chain adds energy, although a filter can raise a peak. The shimmer path is not covered by this argument: the 0.707 gains of Octave + Fifth keep the power only while the two voices are unrelated, and two fully coherent voices would give the line a gain of up to 1.22 at Shimmer 1 (amount 0.53). S3 checks the whole loop.
 
 #### Wet output chain
 In this order, on each channel:
-1. **High-pass filter, fixed**: same type and cutoff as in the loop chain. All the wet signal goes through it (PRODUCT.md section 5), and it removes DC, which the loop chain only removes from one line.
+1. **High-pass filter, fixed**: same type and cutoff as in the loop chain. All the wet signal goes through it (PRODUCT.md section 5), and it removes DC, which the loop chain removes from one line only and not at all while frozen.
 2. **Tone tilt**: same filters and cutoffs as in the loop chain. In the loop, Tone shapes how the tail evolves; here it sets the colour of the whole wet signal without shortening the decay.
 3. **Automatic gain compensation**: keeps the wet level roughly constant across Space and Shimmer settings. A static table (data in MacroCurves, like the macro curves), calibrated on the unweighted RMS of the recorded fixtures to a target level chosen by ear; recalibrated whenever a Space or Shimmer curve or the tank changes.
 4. **Soft limiter**: the wet signal never exceeds -0.1 dBFS.
@@ -100,7 +101,7 @@ When Freeze engages:
 3. Loop gain goes to unity (lossless FDN).
 4. Tone tilt and the fixed HPF are bypassed inside the loop with a crossfade. Rationale: any filter left in a lossless loop keeps removing energy and the frozen pad would slowly darken or thin out. The filters of the wet output chain stay active: they are outside the loop, so their effect does not accumulate, and Tone can still colour the frozen pad.
 5. Line lengths move to whole samples and the modulation depth to zero during the transition: interpolated reads between samples would darken the pad on every trip.
-6. Soft saturation is bypassed with the same crossfade: at unity loop gain its loss at high level would make a loud pad fade. The DC blocker stays active (it only acts on DC).
+6. Soft saturation is bypassed with the same crossfade: at unity loop gain its loss at high level would make a loud pad fade.
 
 Transition time for all of the above follows Space: near-instant (*indicative:* about 20 ms) at minimum Space, slow (*indicative:* about 2 s) at maximum. Always click-free.
 
