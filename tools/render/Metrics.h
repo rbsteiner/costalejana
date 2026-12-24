@@ -70,6 +70,14 @@ namespace costalejana::render
 [[nodiscard]] double peakLevelDb(const juce::AudioBuffer<float>& buffer, int channel,
                                  double sampleRate, double minHz, double maxHz);
 
+// Spectral centroid of one channel, in Hz (B3): the mean frequency of its
+// spectrum, weighted by power, from 0 to Nyquist. The channel is weighted by
+// a Hann window and zero-padded to a power of two, as above. Throws
+// std::invalid_argument if the channel holds fewer than 2 samples, NaN or
+// Inf, or is silent, so a broken render can never pass a bound.
+[[nodiscard]] double spectralCentroidHz(const juce::AudioBuffer<float>& buffer, int channel,
+                                        double sampleRate);
+
 // Click detector settings (SPEC 4.3). The defaults are the indicative values
 // of the SPEC.
 struct ClickDetectorSettings

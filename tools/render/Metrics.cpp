@@ -10,6 +10,7 @@
 #include <numbers>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -351,23 +352,50 @@ struct SpectralPeak
     double levelDb = 0.0;
 };
 
-// Shared by peakFrequencyHz and peakLevelDb, which document it (Metrics.h).
-[[nodiscard]] SpectralPeak strongestPeak(const juce::AudioBuffer<float>& buffer, int channel,
-                                         double sampleRate, double minHz, double maxHz)
+// The two checks every spectral measurement shares: at least 2 samples (the
+// Hann window below divides by numSamples - 1; with one sample a measurement
+// could fail only by accident, with a misleading message) and a channel that
+// is finite and not silent. `what` names the measurement in the message.
+void checkSpectralInput(const juce::AudioBuffer<float>& buffer, int channel, const char* what)
 {
-    // The Hann window below divides by numSamples - 1. With one sample the
-    // range check further down would also fail (the only bin is 0), but only
-    // by accident and with a misleading message.
     const auto numSamples = buffer.getNumSamples();
     if (numSamples < 2)
     {
-        throw std::invalid_argument("spectral peak: the channel needs at least 2 samples");
+        throw std::invalid_argument(std::string(what) + ": the channel needs at least 2 samples");
     }
     const auto sums = sumsOf(buffer, channel, 0, numSamples);
     if (!std::isfinite(sums.squares) || !(sums.squares > 0.0))
     {
-        throw std::invalid_argument("spectral peak: the channel is silent or not finite");
+        throw std::invalid_argument(std::string(what) + ": the channel is silent or not finite");
     }
+}
+
+// Spectrum of one channel weighted by a Hann window, which keeps a strong
+// component from leaking far into the rest of the spectrum, and zero-padded
+// to a power of two. Zero-padding only interpolates the spectrum: it moves
+// neither a peak nor the centroid. Call checkSpectralInput first.
+[[nodiscard]] std::vector<std::complex<double>> hannSpectrum(const juce::AudioBuffer<float>& buffer,
+                                                             int channel)
+{
+    const auto numSamples = buffer.getNumSamples();
+    std::vector<std::complex<double>> spectrum(std::bit_ceil(static_cast<std::size_t>(numSamples)));
+    for (int sample = 0; sample < numSamples; ++sample)
+    {
+        const auto hann =
+            0.5 - (0.5 * std::cos(2.0 * std::numbers::pi * sample / (numSamples - 1)));
+        spectrum[static_cast<std::size_t>(sample)] =
+            hann * static_cast<double>(buffer.getSample(channel, sample));
+    }
+    fourierTransform(spectrum);
+    return spectrum;
+}
+
+// Shared by peakFrequencyHz and peakLevelDb, which document it (Metrics.h).
+[[nodiscard]] SpectralPeak strongestPeak(const juce::AudioBuffer<float>& buffer, int channel,
+                                         double sampleRate, double minHz, double maxHz)
+{
+    checkSpectralInput(buffer, channel, "spectral peak");
+    const auto numSamples = buffer.getNumSamples();
 
     // Checked before the casts below: converting NaN, or a value that does not
     // fit, to an integer is undefined behaviour. The negated comparisons also
@@ -377,8 +405,6 @@ struct SpectralPeak
         throw std::invalid_argument("spectral peak: the range must lie in (0, Nyquist)");
     }
 
-    // Zero-padding to a power of two only interpolates the spectrum: it does
-    // not move the peak.
     const auto size = std::bit_ceil(static_cast<std::size_t>(numSamples));
     const auto binHz = sampleRate / static_cast<double>(size);
     const auto firstBin = static_cast<std::size_t>(std::ceil(minHz / binHz));
@@ -388,15 +414,7 @@ struct SpectralPeak
         throw std::invalid_argument("spectral peak: the range must hold a bin");
     }
 
-    std::vector<std::complex<double>> spectrum(size);
-    for (int sample = 0; sample < numSamples; ++sample)
-    {
-        const auto hann =
-            0.5 - (0.5 * std::cos(2.0 * std::numbers::pi * sample / (numSamples - 1)));
-        spectrum[static_cast<std::size_t>(sample)] =
-            hann * static_cast<double>(buffer.getSample(channel, sample));
-    }
-    fourierTransform(spectrum);
+    const auto spectrum = hannSpectrum(buffer, channel);
 
     const auto power = [&](std::size_t bin) { return std::norm(spectrum[bin]); };
     auto strongestBin = firstBin;
@@ -444,6 +462,25 @@ double peakLevelDb(const juce::AudioBuffer<float>& buffer, int channel, double s
                    double minHz, double maxHz)
 {
     return strongestPeak(buffer, channel, sampleRate, minHz, maxHz).levelDb;
+}
+
+double spectralCentroidHz(const juce::AudioBuffer<float>& buffer, int channel, double sampleRate)
+{
+    checkSpectralInput(buffer, channel, "spectral centroid");
+    const auto spectrum = hannSpectrum(buffer, channel);
+    const auto binHz = sampleRate / static_cast<double>(spectrum.size());
+
+    // Bins 0 to Nyquist: the upper half of the spectrum of a real signal
+    // mirrors the lower half.
+    double weightedSum = 0.0;
+    double totalPower = 0.0;
+    for (std::size_t bin = 0; bin <= spectrum.size() / 2; ++bin)
+    {
+        const auto power = std::norm(spectrum[bin]);
+        weightedSum += static_cast<double>(bin) * binHz * power;
+        totalPower += power;
+    }
+    return weightedSum / totalPower;
 }
 
 } // namespace costalejana::render

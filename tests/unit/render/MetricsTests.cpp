@@ -22,6 +22,7 @@ using costalejana::render::mean;
 using costalejana::render::peakFrequencyHz;
 using costalejana::render::peakLevelDb;
 using costalejana::render::rt60Seconds;
+using costalejana::render::spectralCentroidHz;
 using costalejana::render::windowedRms;
 
 constexpr double sampleRate = 48000.0;
@@ -383,4 +384,48 @@ TEST_CASE("Peak level: a silent channel is rejected", "[unit][render]")
 {
     CHECK_THROWS_AS(peakLevelDb(constant(1.0, 0.0f), 0, sampleRate, 50.0, 5000.0),
                     std::invalid_argument);
+}
+
+TEST_CASE("Spectral centroid: a sine gives its own frequency, within 0.5 %", "[unit][render]")
+{
+    const auto frequencyHz = GENERATE(220.0, 1000.7, 3333.3);
+
+    CHECK_THAT(
+        spectralCentroidHz(costalejana::render::sine(sampleRate, 1.0, frequencyHz), 0, sampleRate),
+        WithinRel(frequencyHz, 0.005));
+}
+
+TEST_CASE("Spectral centroid: two sines at the same level give their midpoint", "[unit][render]")
+{
+    const auto low = costalejana::render::sine(sampleRate, 1.0, 500.0);
+    const auto high = costalejana::render::sine(sampleRate, 1.0, 2000.0);
+
+    CHECK_THAT(spectralCentroidHz(mixed(low, high, 1.0f), 0, sampleRate), WithinRel(1250.0, 0.005));
+}
+
+TEST_CASE("Spectral centroid: a louder high sine pulls it up", "[unit][render]")
+{
+    // Power-weighted: amplitudes 1 and 0.5 weigh 4 to 1.
+    const auto low = costalejana::render::sine(sampleRate, 1.0, 500.0);
+    const auto high = costalejana::render::sine(sampleRate, 1.0, 2000.0);
+
+    CHECK_THAT(spectralCentroidHz(mixed(high, low, 0.5f), 0, sampleRate),
+               WithinRel(((4.0 * 2000.0) + 500.0) / 5.0, 0.005));
+}
+
+TEST_CASE("Spectral centroid: a silent or non-finite channel is rejected", "[unit][render]")
+{
+    auto signal = costalejana::render::sine(sampleRate, 1.0, 440.0);
+    signal.setSample(0, 100, std::numeric_limits<float>::infinity());
+
+    CHECK_THROWS_AS(spectralCentroidHz(constant(1.0, 0.0f), 0, sampleRate), std::invalid_argument);
+    CHECK_THROWS_AS(spectralCentroidHz(signal, 0, sampleRate), std::invalid_argument);
+}
+
+TEST_CASE("Spectral centroid: a channel of fewer than 2 samples is rejected", "[unit][render]")
+{
+    juce::AudioBuffer<float> single(1, 1);
+    single.setSample(0, 0, 0.5f);
+
+    CHECK_THROWS_AS(spectralCentroidHz(single, 0, sampleRate), std::invalid_argument);
 }
