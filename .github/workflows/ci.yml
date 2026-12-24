@@ -1,6 +1,8 @@
-# Continuous integration (SPEC 4.7, DoD 4.8.1): lint, then every automated
-# test layer on the debug, rtsan and release presets, then one exploratory
-# pluginval run with a random seed.
+# Continuous integration (SPEC 4.7, DoD 4.8.1): every automated test layer on
+# the debug, rtsan and release presets, one job per preset so they run in
+# parallel, plus lint and one exploratory pluginval run with a random seed in
+# the debug job. Run serially in one job the suite reached the 30-minute
+# timeout (PROCESS.md, slice 5, agent mistakes).
 name: CI
 
 on:
@@ -16,12 +18,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-and-test:
+  test:
+    name: Test (${{ matrix.preset }})
+    strategy:
+      # A failure in one preset must not cancel the others: each one reports
+      # its own result.
+      fail-fast: false
+      matrix:
+        preset: [debug, rtsan, release]
     # Fixed image, not macos-latest, so the toolchain only changes when this
     # line does. Must be arm64: the rtsan preset and the scripts expect
     # Homebrew under /opt/homebrew.
     runs-on: macos-15
-    # About twice the duration of a normal run (14 min in run 49158658517).
+    # Per job. Raising it is not the fix for a slow job (PROCESS.md, slice 5,
+    # CI timeout); the per-job budget lives in CLAUDE.md, Workflow 3.
     timeout-minutes: 30
     env:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -41,7 +51,10 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.3.app
           clang++ --version | head -1
 
+      # Only lint (debug job) and the rtsan compiler use Homebrew LLVM; the
+      # release preset builds with Apple Clang.
       - name: Install Homebrew LLVM
+        if: matrix.preset != 'release'
         run: |
           brew install llvm
           version="$(/opt/homebrew/opt/llvm/bin/llvm-config --version)"
@@ -57,25 +70,23 @@ jobs:
       - name: Use every runner CPU for tests
         run: echo "TEST_JOBS=$(getconf _NPROCESSORS_ONLN)" >>"$GITHUB_ENV"
 
-      # Each preset runs build, unit and render tests, then pluginval with
-      # the fixed seed, which is the reproducible gate.
-      - name: Test (debug)
-        run: PRESET=debug scripts/test.sh
+      # Build, unit and render tests, then pluginval with the fixed seed,
+      # which is the reproducible gate.
+      - name: Test
+        env:
+          PRESET: ${{ matrix.preset }}
+        run: scripts/test.sh
 
       # Needs the debug compilation database written by the step above.
       - name: Lint
+        if: matrix.preset == 'debug'
         run: scripts/lint.sh
-
-      - name: Test (rtsan)
-        run: PRESET=rtsan scripts/test.sh
-
-      - name: Test (release)
-        run: PRESET=release scripts/test.sh
 
       # Exploratory run: a new seed every time, so CI covers more than the
       # fixed seed. A failure here is a real bug; the seed is printed so it
       # can be reproduced locally.
       - name: pluginval with a random seed (debug)
+        if: matrix.preset == 'debug'
         run: |
           seed=$(( $(od -An -N4 -tu4 /dev/urandom) % 2147483647 ))
           echo "pluginval random seed: $seed"
