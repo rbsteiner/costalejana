@@ -666,6 +666,7 @@ One block per session.
 
 ### Agent mistakes
 - The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
+- CI hit its 30-minute timeout after the block 4 push (found by the author, 2026-12-24). The 15-minute full-suite budget was only ever measured on the author's Mac (debug and rtsan, 6 jobs). CI is slower, has fewer CPUs and also runs the release preset, all three in series in one job; its time was recorded as "not measured yet" when TEST_JOBS went into CI (block 2) and never followed up, while blocks 3 and 4 added long renders (B3: four 68 s renders per preset). Principle 7 was broken: a rule with a cost (CI) had no budget, so nothing stopped the drift. Lesson: every place a cost is paid gets its own measured budget; a budget measured on one machine does not cover another.
 
 ### Pending
 - Waiting for the author (block 1 stop, 2026-12-22):
@@ -725,3 +726,13 @@ One block per session.
   - Security L1: a NaN or Inf that got into the tank while frozen would stay there for ever (no decay); not reachable from the input today (both entry points drop non-finite samples). Proposal: a test that drives Freeze at extreme settings and checks the output stays finite; a guard only if it fails.
   - Security L3: the test-only WAV reader does not reject more than INT_MAX frames or a huge channel count. Proposal: reject both (cheap).
 - Next: the author's listening in Live (the transition dip, mainly at low Space; Freeze engage and release by ear, B4), the review handling, then a review fix session, then /close-slice.
+- Author's answers (2026-12-24, after the review): the review handling is approved as proposed, all eight items (Slice 5 review, above). The author adds a bounce with Freeze on to the Live checks.
+- CI timeout (author, 2026-12-24; see Agent mistakes): split CI into parallel jobs, measure each, add a CI budget to CLAUDE.md; raising the timeout is not a fix; security-reviewer before the commit (it changes `.github/`). Agent's plan proposal for its own session, not approved yet:
+  1. docs: this plan.
+  2. ci: one job per preset, `strategy.matrix` over debug, rtsan and release with `fail-fast: false`, each on its own macos-15 runner, each keeping the 30-minute timeout. The debug job keeps Lint (it needs the debug compilation database) and the random-seed pluginval run. Only debug (lint) and rtsan (compiler) need Homebrew LLVM; the release job skips that install. security-reviewer before the commit.
+  3. Measure: the author pushes and reads the three job times (setup, build, tests, pluginval); the agent records them here.
+  4. docs: a CI budget per job in CLAUDE.md (Workflow 3), set from the measurements; the value is the author's decision.
+  - If one job alone is over budget (B3 and B12 in Debug on fewer CPUs are the likely cause), stop and bring the measurements and options (for example: the slow renders on the release preset only), never a higher timeout.
+  - Cost: if the repository is private, macOS runner minutes are billed at a multiple of Linux minutes; three jobs pay setup (Xcode select, Homebrew) up to three times, so the total minutes go up even though the wall time goes down.
+  - Open question: which session comes first, the CI split or the review fixes. Agent proposal: CI first, since every push until then ends in a red CI.
+
