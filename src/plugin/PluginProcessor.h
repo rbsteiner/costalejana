@@ -89,8 +89,6 @@ private:
     dsp::FdnTank tank;
     dsp::ShimmerPath shimmerPath;
     dsp::ToneFilter loopToneFilter;
-    dsp::OnePoleFilter loopDcBlocker;
-    float dcBlockerCoefficient = 0.0f;
     float fixedHighPassCoefficient = 0.0f;
     dsp::ToneFilter leftToneFilter;
     dsp::ToneFilter rightToneFilter;

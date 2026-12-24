@@ -13,8 +13,8 @@ namespace costalejana::dsp
 // follows the input slowly, and the high-pass is what is left over.
 //
 // The loop chain and the wet output chain (SPEC 1.3) build all their filters
-// from it: the fixed high-pass, the two halves of Tone, the low-pass before
-// each shifter voice, and the DC blocker, a high-pass at a few Hz.
+// from it: the fixed high-pass, the two halves of Tone and the low-pass before
+// each shifter voice.
 //
 // "Topology-preserving" form: the memory holds a level, not a past output
 // scaled by the cutoff, so the cutoff can move at every sample without a
@@ -61,9 +61,9 @@ private:
         return output;
     }
 
-    // Double, because at a few Hz each step is a tiny fraction of the memory:
-    // in float it rounds to nothing before the memory reaches the input, and
-    // the DC blocker would let about 1e-4 of a constant through.
+    // Double, because at a low cutoff each step is a tiny fraction of the
+    // memory: in float it rounds to nothing before the memory reaches the
+    // input (at 5 Hz, about 1e-4 of a constant got through).
     double memory = 0.0;
 };
 

@@ -45,9 +45,6 @@ constexpr std::size_t shimmerLine = 0;
 constexpr double grainSearchMs = 15.0;
 constexpr double grainComparisonMs = 10.0;
 
-// Cutoff of the loop's DC blocker (SPEC 1.3, indicative).
-constexpr float dcBlockerHz = 5.0f;
-
 // The sample rates prepareToPlay accepts: well beyond the supported 44.1 to
 // 96 kHz (SPEC 1.5) on both sides, so no host rate in use is refused.
 constexpr double lowestSampleRate = 8000.0;
@@ -145,9 +142,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
         static_cast<std::size_t>(std::max(std::lround(grainComparisonMs * samplesPerMs), 1L)));
 
     const auto rate = static_cast<float>(sampleRate);
-    dcBlockerCoefficient = dsp::OnePoleFilter::coefficientFor(dcBlockerHz, rate);
     fixedHighPassCoefficient = dsp::OnePoleFilter::coefficientFor(macro::fixedHighPassHz, rate);
-    loopDcBlocker.reset();
     for (auto* filter : {&loopToneFilter, &leftToneFilter, &rightToneFilter})
     {
         filter->reset();
@@ -294,12 +289,12 @@ float PluginProcessor::processLoopLine(float sample, float shimmerNow,
         sample, release * macro::evaluate(macro::shimmerToAmount, shimmerNow), voiceGains);
     // Frozen, the Tone tilt, the fixed high-pass and the saturation are
     // crossfaded out: in a lossless loop they would keep taking energy away.
-    // They keep running, so releasing Freeze does not jump. The DC blocker
-    // stays (SPEC 1.4).
+    // They keep running, so releasing Freeze does not jump. No DC blocker:
+    // the fixed high-pass runs before the saturation, and the wet output
+    // chain removes the DC left in the lines (SPEC 1.3).
     const auto toned = loopToneFilter.process(shimmered, toneCoefficients);
     const auto saturated = dsp::loopSaturation::process(toned, macro::loopSaturationDrive);
-    const auto chained = (release * saturated) + (hold * shimmered);
-    return loopDcBlocker.highPass(chained, dcBlockerCoefficient);
+    return (release * saturated) + (hold * shimmered);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer,
