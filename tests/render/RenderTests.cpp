@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -1011,4 +1012,140 @@ TEST_CASE("B12: auto gain keeps guitar_phrase's wet RMS within 3 dB across Space
           "[render][slow]")
 {
     checkAutoGainSpan("guitar_phrase.wav");
+}
+
+namespace
+{
+
+// B3 (SPEC 3.2) at one setting only (author, 2026-12-24): once frozen, Space
+// no longer changes the pad beyond what was in the tank. The setting is that
+// of the block 1 measurements.
+constexpr float freezeHoldSpace = 0.75f;
+constexpr double freezeHoldPlaySeconds = 6.0;
+constexpr double freezeHoldMeasuredSeconds = 60.0;
+constexpr double freezeHoldWindowSeconds = 2.0;
+
+[[nodiscard]] double freezeHoldMeasureFromSeconds()
+{
+    return freezeHoldPlaySeconds + static_cast<double>(costalejana::macro::evaluate(
+                                       costalejana::macro::spaceToFreezeSeconds, freezeHoldSpace));
+}
+
+// The first seconds of the fixture, then silence (frozen, the input no longer
+// reaches the pad anyway), with Freeze engaging when the fixture stops.
+[[nodiscard]] juce::AudioBuffer<float> renderFrozenFixture(const std::string& fixture)
+{
+    // One spare window at the end, so the last measured one is whole.
+    const auto renderLengthSeconds =
+        freezeHoldMeasureFromSeconds() + freezeHoldMeasuredSeconds + freezeHoldWindowSeconds;
+    const auto audio = costalejana::render::readWav(costalejana::render::fixturePath(fixture));
+    const auto playSamples = static_cast<int>(freezeHoldPlaySeconds * sampleRate);
+    if (std::lround(audio.sampleRate) != std::lround(sampleRate) ||
+        audio.samples.getNumSamples() < playSamples)
+    {
+        throw std::runtime_error(fixture + ": not 48 kHz, or shorter than the played part");
+    }
+
+    juce::AudioBuffer<float> input(audio.samples.getNumChannels(),
+                                   static_cast<int>(renderLengthSeconds * sampleRate));
+    input.clear();
+    for (int channel = 0; channel < input.getNumChannels(); ++channel)
+    {
+        input.copyFrom(channel, 0, audio.samples, channel, 0, playSamples);
+    }
+
+    return renderThroughProcessor(
+        input, {
+                   .sampleRate = sampleRate,
+                   .blockSizes = BlockSizes::fixed(512),
+                   .parameters =
+                       {
+                           {.id = "space", .value = freezeHoldSpace},
+                           {.id = "shimmer", .value = 0.4f},
+                           {.id = "tone", .value = 0.5f},
+                           {.id = "interval", .value = 2.0f}, // Octave + Fifth
+                           {.id = "freeze", .value = 0.0f},
+                           {.id = "mix", .value = 1.0f},
+                       },
+                   .changes = {{.atSeconds = freezeHoldPlaySeconds, .id = "freeze", .value = 1.0f}},
+               });
+}
+
+// How far the 2 s windows of one channel stray from the first one.
+struct HoldDrift
+{
+    float firstRmsDb = 0.0f;
+    float worstRmsDb = 0.0f;         // largest |RMS - first RMS|, in dB
+    double worstCentroidDrift = 0.0; // largest |centroid / first centroid - 1|
+    std::string windows;             // every window, for the failure message
+};
+
+[[nodiscard]] HoldDrift measureHoldDrift(const juce::AudioBuffer<float>& output, int channel)
+{
+    const auto windowSamples = static_cast<int>(freezeHoldWindowSeconds * sampleRate);
+    const auto firstSample =
+        static_cast<int>(std::ceil(freezeHoldMeasureFromSeconds() * sampleRate));
+    const auto windowCount = static_cast<int>(freezeHoldMeasuredSeconds / freezeHoldWindowSeconds);
+
+    HoldDrift drift;
+    double firstCentroidHz = 0.0;
+    for (int window = 0; window < windowCount; ++window)
+    {
+        juce::AudioBuffer<float> slice(1, windowSamples);
+        slice.copyFrom(0, 0, output, channel, firstSample + (window * windowSamples),
+                       windowSamples);
+        const auto rmsDb =
+            juce::Decibels::gainToDecibels(slice.getRMSLevel(0, 0, windowSamples), -200.0f);
+        const auto centroidHz = costalejana::render::spectralCentroidHz(slice, 0, sampleRate);
+        if (window == 0)
+        {
+            drift.firstRmsDb = rmsDb;
+            firstCentroidHz = centroidHz;
+        }
+        drift.worstRmsDb = std::max(drift.worstRmsDb, std::abs(rmsDb - drift.firstRmsDb));
+        drift.worstCentroidDrift =
+            std::max(drift.worstCentroidDrift, std::abs((centroidHz / firstCentroidHz) - 1.0));
+        drift.windows += std::to_string(window * freezeHoldWindowSeconds) +
+                         " s: " + std::to_string(rmsDb) + " dBFS, " + std::to_string(centroidHz) +
+                         " Hz\n";
+    }
+    return drift;
+}
+
+// B3 on one fixture: each 2 s window within 1 dB and 10 % centroid of the
+// first, over 60 s from the end of the transition. One test case per
+// fixture, so CTest runs the three renders side by side.
+void checkFreezeHold(const std::string& fixture)
+{
+    const auto output = renderFrozenFixture(fixture);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto drift = measureHoldDrift(output, channel);
+        INFO(fixture << ", channel " << channel << "; " << freezeHoldPlaySeconds
+                     << " s played, then Freeze; Space " << freezeHoldSpace
+                     << ", Shimmer 0.4, Tone 0.5, Octave + Fifth, Mix 1, blocks of 512; "
+                     << "2 s windows from the end of the transition:\n"
+                     << drift.windows);
+        // A pad to measure: the fixture filled the tank before Freeze.
+        REQUIRE(drift.firstRmsDb > -60.0f);
+        CHECK(drift.worstRmsDb <= 1.0f);
+        CHECK(drift.worstCentroidDrift < 0.1);
+    }
+}
+
+} // namespace
+
+TEST_CASE("B3: a frozen guitar_chord holds its level and colour for 60 s", "[render][slow]")
+{
+    checkFreezeHold("guitar_chord.wav");
+}
+
+TEST_CASE("B3: a frozen volca_drone holds its level and colour for 60 s", "[render][slow]")
+{
+    checkFreezeHold("volca_drone.wav");
+}
+
+TEST_CASE("B3: a frozen guitar_phrase holds its level and colour for 60 s", "[render][slow]")
+{
+    checkFreezeHold("guitar_phrase.wav");
 }
