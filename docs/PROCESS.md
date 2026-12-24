@@ -727,12 +727,12 @@ One block per session.
   - Security L3: the test-only WAV reader does not reject more than INT_MAX frames or a huge channel count. Proposal: reject both (cheap).
 - Next: the author's listening in Live (the transition dip, mainly at low Space; Freeze engage and release by ear, B4), the review handling, then a review fix session, then /close-slice.
 - Author's answers (2026-12-24, after the review): the review handling is approved as proposed, all eight items (Slice 5 review, above). The author adds a bounce with Freeze on to the Live checks.
-- CI timeout (author, 2026-12-24; see Agent mistakes): split CI into parallel jobs, measure each, add a CI budget to CLAUDE.md; raising the timeout is not a fix; security-reviewer before the commit (it changes `.github/`). Agent's plan proposal for its own session, not approved yet:
+- CI timeout (author, 2026-12-24; see Agent mistakes): split CI into parallel jobs, measure each, add a CI budget to CLAUDE.md; raising the timeout is not a fix; security-reviewer before the commit (it changes `.github/`). Plan approved by the author (2026-12-24), in its own session, before the review fixes:
   1. docs: this plan.
   2. ci: one job per preset, `strategy.matrix` over debug, rtsan and release with `fail-fast: false`, each on its own macos-15 runner, each keeping the 30-minute timeout. The debug job keeps Lint (it needs the debug compilation database) and the random-seed pluginval run. Only debug (lint) and rtsan (compiler) need Homebrew LLVM; the release job skips that install. security-reviewer before the commit.
   3. Measure: the author pushes and reads the three job times (setup, build, tests, pluginval); the agent records them here.
   4. docs: a CI budget per job in CLAUDE.md (Workflow 3), set from the measurements; the value is the author's decision.
   - If one job alone is over budget (B3 and B12 in Debug on fewer CPUs are the likely cause), stop and bring the measurements and options (for example: the slow renders on the release preset only), never a higher timeout.
-  - Cost: if the repository is private, macOS runner minutes are billed at a multiple of Linux minutes; three jobs pay setup (Xcode select, Homebrew) up to three times, so the total minutes go up even though the wall time goes down.
-  - Open question: which session comes first, the CI split or the review fixes. Agent proposal: CI first, since every push until then ends in a red CI.
+  - Cost: none. The repository is public and the author's account has no payment method (author, 2026-12-24); standard GitHub-hosted runners, macos-15 included, are free for public repositories. Three jobs still pay setup (Xcode select, Homebrew) three times, which only costs wall time per job.
+  - Order (author, 2026-12-24): the CI split first, the review fixes in the next session.
 
