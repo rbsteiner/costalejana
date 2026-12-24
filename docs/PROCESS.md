@@ -648,6 +648,14 @@ One block per session.
   - Not covered by a block 3 test: the crossfade that takes the loop's Tone, fixed high-pass and saturation out of the frozen loop. Both Freeze tests compare two renders with the same loop chain, so they cannot see it. B3 (block 4) must fail without it; its mutation is planned there.
   - Full suite at the end of the block: debug and rtsan 188 of 188, pluginval passed on both, 448 s (budget 15 min).
 - Next session: slice 5 block 4 (B3, B4 at Space 0, 0.5 and 1, the loop DC blocker test, reviewers, /close-slice).
+- Block 4 plan (approved by the author, 2026-12-24):
+  1. docs: this plan.
+  2. feat: `spectralCentroidHz` in `tools/render/Metrics`, with unit tests (a sine gives its frequency; two sines at the same level give the midpoint; silence, NaN or Inf, or fewer than 2 samples throw). Definition (author): the power-weighted mean frequency of a Hann-windowed FFT, per channel, over the whole band (0 to Nyquist).
+  3. test: B3, one test per recorded fixture (guitar_chord, volca_drone, guitar_phrase), tagged `[slow]` if over 20 s. 6 s of fixture, Freeze on, 62 s frozen, at the block 1 setting: Space 0.75, Shimmer 0.4, Tone 0.5, Mix 1, Octave + Fifth. 2 s windows from the end of the transition: each window's RMS within ±1 dB of the first window's, each window's centroid within ±10 % of the first window's. One setting only (author): Space does not change a frozen pad beyond what was in the tank, and the full suite must stay within its 15-minute budget. Proven by mutation: the loop's Tone, fixed high-pass and saturation left in the frozen loop must fail it.
+  4. test: B4, engage and release in separate renders, at Space 0, 0.5 and 1; a 110 Hz sine at -20 dBFS (the B7 lesson; approved by the author), Shimmer 0.5, Mix 1. Proven by mutation: Freeze without a ramp must fail it. The level dip during the transition (block 3 risk) is measured and reported, with no threshold.
+  5. test: the loop's DC blocker. First the mutant (no DC blocker) against B3 and against an S6-like output mean with an offset input. Block 1 data suggest a thin margin (the chord's centroid -10.4 % without it, limit 10 %), and the wet output high-pass removes DC. If no test sees it clearly, stop and bring the options to the author.
+  6. docs: results here.
+  - Then code-reviewer and security-reviewer on the slice 5 diff (4789ba4..HEAD). Fixes go in their own session; the author invokes /close-slice.
 
 ### Agent mistakes
 - The plan's first draft said `strongestPeak` should not throw on fewer than 2 samples; the deferred finding asked for the opposite. Found by the agent while reading the code, before any change; the plan line is corrected. Lesson: copy a deferred finding's wording, do not paraphrase it.
