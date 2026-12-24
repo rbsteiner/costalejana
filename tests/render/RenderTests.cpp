@@ -1149,3 +1149,68 @@ TEST_CASE("B3: a frozen guitar_phrase holds its level and colour for 60 s", "[re
 {
     checkFreezeHold("guitar_phrase.wav");
 }
+
+namespace
+{
+
+// B4 on one Freeze change (SPEC 3.2). A 110 Hz sine at -20 dBFS plays
+// throughout, as in B7: a low, steady tone lets the click detector see a
+// jump, and one change per render keeps the tones left by an earlier change
+// from hiding it. The release render engages Freeze first and releases it
+// 1 s after that transition ends, so the release is the only change then.
+void checkFreezeChangeIsClickFree(float space, bool release)
+{
+    const auto transitionSeconds = static_cast<double>(
+        costalejana::macro::evaluate(costalejana::macro::spaceToFreezeSeconds, space));
+    const double engageAtSeconds = release ? 1.0 : 2.0;
+    const auto releaseAtSeconds = engageAtSeconds + transitionSeconds + 1.0;
+    const auto lastChangeSeconds = release ? releaseAtSeconds : engageAtSeconds;
+    const auto renderLengthSeconds = lastChangeSeconds + transitionSeconds + 1.0;
+
+    auto input = costalejana::render::fadedIn(
+        costalejana::render::sine(sampleRate, renderLengthSeconds, 110.0), sampleRate, 0.05);
+    input.applyGain(0.1f);
+    std::vector<ParameterChange> changes{
+        {.atSeconds = engageAtSeconds, .id = "freeze", .value = 1.0f},
+    };
+    if (release)
+    {
+        changes.push_back({.atSeconds = releaseAtSeconds, .id = "freeze", .value = 0.0f});
+    }
+    const auto output = renderThroughProcessor(input, {
+                                                          .sampleRate = sampleRate,
+                                                          .blockSizes = BlockSizes::fixed(512),
+                                                          .parameters =
+                                                              {
+                                                                  {.id = "space", .value = space},
+                                                                  {.id = "shimmer", .value = 0.5f},
+                                                                  {.id = "tone", .value = 0.5f},
+                                                                  {.id = "freeze", .value = 0.0f},
+                                                                  {.id = "mix", .value = 1.0f},
+                                                              },
+                                                          .changes = changes,
+                                                      });
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto clicks = costalejana::render::findClicks(output, channel, sampleRate);
+        INFO((release ? "release" : "engage")
+             << " at " << lastChangeSeconds << " s; space " << space
+             << "; 110 Hz sine at -20 dBFS faded in over 50 ms; Shimmer 0.5, Tone 0.5, Mix 1; "
+             << "blocks of 512; channel " << channel << ": " << clicks.size()
+             << " clicks, first at sample " << (clicks.empty() ? -1 : clicks.front()));
+        CHECK(clicks.empty());
+    }
+}
+
+} // namespace
+
+TEST_CASE("B4: engaging Freeze makes no click at Space 0, 0.5 and 1", "[render]")
+{
+    checkFreezeChangeIsClickFree(GENERATE(0.0f, 0.5f, 1.0f), false);
+}
+
+TEST_CASE("B4: releasing Freeze makes no click at Space 0, 0.5 and 1", "[render]")
+{
+    checkFreezeChangeIsClickFree(GENERATE(0.0f, 0.5f, 1.0f), true);
+}
