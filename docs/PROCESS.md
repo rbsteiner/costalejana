@@ -739,3 +739,12 @@ One block per session.
   - Step 3, measured on run 51566872212 (01d0897, 2026-12-24 and 25), job time from start to end, queue not counted: Test (rtsan) 12.3 min (tests 11.7, LLVM install 0.5), green; Test (debug) 15.2 min (tests 12.8, lint 0.9, random-seed pluginval 0.9, LLVM install 0.5), green, after about 10 min in the queue. Test (release) not measured: three attempts, each cancelled by GitHub after 15 min with no runner ("The job was not acquired by Runner of type hosted even after multiple attempts"; notice: capacity constraints on macOS arm64 runners). No step ran, so it is not a workflow failure, but the gate is incomplete until release runs. Step 4 (the budget) waits for the release time.
   - Attempt 4 (2026-12-25): Test (release) 5.4 min (tests 5.2), green; the whole run is green. Step 4: budget of 20 minutes per CI job, the 30-minute timeout kept as the hard limit, approved by the author and written to CLAUDE.md, Workflow 3. Queue time is not counted: it depends on GitHub's capacity, not on the project. The CI split is done.
 
+- Review fix session plan (approved by the author, 2026-12-25; the items are those of "Slice 5 review" above), one commit each:
+  1. docs: this plan.
+  2. test (Code 2): the S4 comment says that S4 runs with Freeze off, because a frozen tail never falls, by design.
+  3. test (Code 1): S5 measures the thread's CPU time (`clock_gettime(CLOCK_THREAD_CPUTIME_ID)`, POSIX, no new dependency) instead of wall time. The render runs on the test's own thread, so load from tests running in parallel no longer counts.
+  4. test (Code d): freeze, move Space while frozen, release, and engage again halfway through the release; the level does not jump. Proven by a mutation: `heldWetGainDb` captured from the table instead of `currentWetGainDb`.
+  5. test (Security L1): Freeze at extreme settings (Space 1, Shimmer 1, Octave + Fifth, Tone 0 and 1, input at +12 dB), 30 s frozen; the output stays finite throughout. A guard in the code only if it fails. Tagged `[slow]` if over 20 s in debug.
+  6. fix (Security L3): the WAV reader rejects more than INT_MAX frames and more than 2 channels (the plugin is stereo; the fixtures are mono or stereo), one test each.
+  7. docs: Code b as a note for P1, Code c as a known limit, and this session's results. Code a is already in the Live checks.
+  - No security-reviewer: nothing in `.github/`, `scripts/`, dependencies or flags; the WAV reader is test-only. The reviewers are not run again (once per slice, done 2026-12-24).
