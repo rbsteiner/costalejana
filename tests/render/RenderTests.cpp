@@ -11,8 +11,8 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
+#include <ctime>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -435,16 +435,28 @@ constexpr double tailSeconds = 12.0;
 
 // Shortest of several timings of the same render, to keep scheduler noise
 // out of the comparison.
+// CPU time of the calling thread, not wall time: the suite runs tests in
+// parallel, and load from the others would otherwise count against S5 (slice
+// 5 review). The render runs on this thread.
+[[nodiscard]] double threadCpuSeconds()
+{
+    timespec now{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) != 0)
+    {
+        throw std::runtime_error("clock_gettime failed");
+    }
+    return static_cast<double>(now.tv_sec) + (static_cast<double>(now.tv_nsec) / 1e9);
+}
+
 [[nodiscard]] double fastestRenderSeconds(const juce::AudioBuffer<float>& input)
 {
     constexpr int runs = 5;
     auto fastest = std::numeric_limits<double>::infinity();
     for (int run = 0; run < runs; ++run)
     {
-        const auto start = std::chrono::steady_clock::now();
+        const auto start = threadCpuSeconds();
         std::ignore = renderThroughProcessor(input, spaceZeroWetOnly());
-        const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
-        fastest = std::min(fastest, elapsed.count());
+        fastest = std::min(fastest, threadCpuSeconds() - start);
     }
     return fastest;
 }
@@ -485,7 +497,7 @@ TEST_CASE("S5: processing silence costs at most 1.5 x processing a normal signal
     const auto noiseSeconds =
         fastestRenderSeconds(costalejana::render::whiteNoise(sampleRate, tailSeconds, noiseSeed));
     INFO("decaying tail " << silenceSeconds << " s, white noise " << noiseSeconds
-                          << " s (fastest of 5 renders of 12 s)");
+                          << " s of thread CPU time (fastest of 5 renders of 12 s)");
 
     CHECK(silenceSeconds <= 1.5 * noiseSeconds);
 }
