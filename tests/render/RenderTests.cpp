@@ -900,7 +900,8 @@ TEST_CASE("B7: changing Interval while sound is playing makes no click", "[rende
 TEST_CASE("S4: after the input stops the output falls below -100 dBFS within 2 x RT60 + 1 s",
           "[render][slow]")
 {
-    // Freeze arrives in slice 5; until then it is off by default.
+    // S4 runs with Freeze off (its default): a frozen tail never falls, by
+    // design.
     const auto space = GENERATE(0.0f, 0.5f, 1.0f);
     // The RT60 of the current setting is the Space curve's int_decay
     // (SPEC 2.4), the value S4 is written against.
