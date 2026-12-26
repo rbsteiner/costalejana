@@ -106,6 +106,8 @@ private:
     // Space sets at the moment Freeze changes (SPEC 1.4).
     dsp::ParameterSmoother freezeAmount;
     bool freezeOn = false;
+    // The hold on the last sample, from 0 (free) to 1 (frozen).
+    float currentHold = 0.0f;
     // Space as last used, which sets the length of the next Freeze transition.
     float currentSpace = 0.0f;
     // The auto gain in dB on the last sample, and the gain the frozen pad

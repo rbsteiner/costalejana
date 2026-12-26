@@ -143,3 +143,74 @@ TEST_CASE("Freeze: the reported tail is infinite while Freeze is on", "[plugin][
     CHECK(std::isinf(processor.getTailLengthSeconds()));
     CHECK(processor.getTailLengthSeconds() > 0.0);
 }
+
+namespace
+{
+
+// The RMS level in dB of one channel over `count` samples from `start`.
+[[nodiscard]] double rmsDb(const juce::AudioBuffer<float>& buffer, int channel, int start,
+                           int count)
+{
+    return 20.0 * std::log10(static_cast<double>(buffer.getRMSLevel(channel, start, count)));
+}
+
+} // namespace
+
+TEST_CASE("Freeze: engaging again during a release keeps the gain in effect", "[plugin][freeze]")
+{
+    // While frozen the pad keeps the auto gain it had when Freeze engaged;
+    // released, the gain glides back to the table. Engaging again halfway
+    // must start from the gain in effect, not jump to a new one (slice 5
+    // review). Frozen at Space 1 (-4.0 dB at Shimmer 0.5) with Space moved
+    // to 0 (+5.6 dB), the two gains are far apart, so a jump shows.
+    //
+    // Two renders, identical until Freeze engages again in one of them: over
+    // the first millisecond after that the tank content is still the same, so
+    // the level difference is the gain step.
+    constexpr int block = 512;
+    constexpr int releaseBlock = 330; // 3.52 s
+    constexpr int reengageSample = (releaseBlock + 1) * block;
+    constexpr int windowSamples = 48; // 1 ms
+    const auto at = [](int sample) { return static_cast<double>(sample) / sampleRate; };
+
+    // Freeze at 1 s takes 2 s at Space 1, so the pad is frozen from 3 s.
+    std::vector<ParameterChange> changes{
+        {.atSeconds = 1.0, .id = "freeze", .value = 1.0f},
+        {.atSeconds = 3.2, .id = "space", .value = 0.0f},
+        // Space has settled at 0, so the release takes 20 ms: engaging again
+        // one block later lands about halfway.
+        {.atSeconds = at(releaseBlock * block), .id = "freeze", .value = 0.0f},
+    };
+    const auto renderWith = [&](std::vector<ParameterChange> renderChanges)
+    {
+        return costalejana::render::renderThroughProcessor(
+            noise(), {
+                         .sampleRate = sampleRate,
+                         .blockSizes = costalejana::render::BlockSizes::fixed(block),
+                         .parameters =
+                             {
+                                 {.id = "space", .value = 1.0f},
+                                 {.id = "shimmer", .value = 0.5f},
+                                 {.id = "tone", .value = 0.5f},
+                                 {.id = "mix", .value = 1.0f},
+                                 {.id = "interval", .value = 2.0f},
+                             },
+                         .changes = std::move(renderChanges),
+                     });
+    };
+    const auto released = renderWith(changes);
+    changes.push_back({.atSeconds = at(reengageSample), .id = "freeze", .value = 1.0f});
+    const auto reengaged = renderWith(changes);
+
+    INFO("Space 1, Shimmer 0.5, Tone 0.5, Mix 1, Octave + Fifth; Freeze on at 1 s, Space to 0 "
+         "at 3.2 s, Freeze off at "
+         << at(releaseBlock * block) << " s and on again at " << at(reengageSample) << " s");
+    REQUIRE(peakFrom(released, at(reengageSample)) > 1e-3f);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto stepDb = rmsDb(reengaged, channel, reengageSample, windowSamples) -
+                            rmsDb(released, channel, reengageSample, windowSamples);
+        INFO("channel " << channel << ": level step " << stepDb << " dB over the first 1 ms");
+        CHECK(std::abs(stepDb) < 0.5);
+    }
+}

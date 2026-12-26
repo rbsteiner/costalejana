@@ -172,6 +172,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int /*maximumExpectedSamp
     // Freeze too starts where it is set, without a transition.
     freezeOn = isFreezeSet();
     freezeAmount.setCurrentAndTargetValue(freezeOn ? 1.0f : 0.0f);
+    currentHold = freezeOn ? 1.0f : 0.0f;
     currentSpace = space->load();
     currentWetGainDb = macro::wetGainDb(currentSpace, shimmer->load());
     heldWetGainDb = currentWetGainDb;
@@ -218,9 +219,12 @@ void PluginProcessor::updateFreezeTarget() noexcept
     // change its length (author, 2026-12-23).
     const auto seconds = macro::evaluate(macro::spaceToFreezeSeconds, currentSpace);
     freezeAmount.setRampLength(rampSamplesFor(seconds, currentSampleRate));
-    if (freezeOn)
+    // The gain is (1 - hold) x table + hold x held. Captured only from rest
+    // (hold 0, where the gain in effect is the table's): engaging again during
+    // a release keeps the held gain, so the sum does not move. Capturing it
+    // there would jump by hold x (1 - hold) x (table - held) (slice 5 review).
+    if (freezeOn && currentHold <= 0.0f)
     {
-        // The gain in effect, so engaging again during a release does not jump.
         heldWetGainDb = currentWetGainDb;
     }
     freezeAmount.setTargetValue(freezeOn ? 1.0f : 0.0f);
@@ -238,6 +242,7 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     // Weighted as (1 - hold) and hold everywhere, so that a hold of exactly 1
     // gives exactly the frozen values in float (SPEC 1.4).
     const auto hold = std::clamp(freezeAmount.getNextValue(), 0.0f, 1.0f);
+    currentHold = hold;
     const auto release = 1.0f - hold;
     // Clamped like the rest: above 1 the amount would amplify the loop.
     const auto shimmerNow = std::clamp(shimmerLevel.getNextValue(), 0.0f, 1.0f);
