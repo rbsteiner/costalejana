@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -17,6 +18,14 @@ namespace
 constexpr std::uint16_t integerPcmFormat = 1;
 constexpr std::uint16_t supportedBitsPerSample = 24;
 constexpr std::size_t bytesPerSample = 3;
+// The plugin is stereo, and the fixtures are mono or stereo (slice 5 review).
+constexpr std::size_t maximumChannels = 2;
+// A chunk size is 32 bits, so a data chunk cannot hold more frames than an
+// int, which juce::AudioBuffer takes, can count: no runtime check is needed
+// (slice 5 review).
+static_assert(std::numeric_limits<std::uint32_t>::max() / bytesPerSample <=
+                  static_cast<std::size_t>(std::numeric_limits<int>::max()),
+              "a 32-bit data chunk must not hold more frames than an int can count");
 // A 24-bit sample is a fraction of 2^23: -8388608 maps to -1 exactly.
 constexpr float fullScale24Bit = 8388608.0f;
 
@@ -93,6 +102,10 @@ struct Format
     if (channels == 0 || sampleRate == 0)
     {
         throw std::runtime_error("WAV: no channels or no sample rate");
+    }
+    if (channels > maximumChannels)
+    {
+        throw std::runtime_error("WAV: more than 2 channels");
     }
     return {.channels = channels, .sampleRate = static_cast<double>(sampleRate)};
 }

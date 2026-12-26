@@ -129,7 +129,7 @@ struct BrokenWav
 
 [[nodiscard]] std::vector<BrokenWav> brokenWavFiles()
 {
-    std::vector<BrokenWav> files(7);
+    std::vector<BrokenWav> files(8);
     files[0].problem = "16-bit samples";
     files[0].wav.riffHeader().formatChunk(1, 1, 48000, 16).tag("data").number(2, 4).number(0, 2);
     files[1].problem = "floating-point samples";
@@ -144,6 +144,8 @@ struct BrokenWav
     files[5].wav.riffHeader().formatChunk(1, 1, 48000, 24).tag("data").number(30, 4).number(0, 3);
     files[6].problem = "data chunk that does not hold whole frames";
     files[6].wav.riffHeader().formatChunk(1, 2, 48000, 24).dataChunk({0});
+    files[7].problem = "more than 2 channels";
+    files[7].wav.riffHeader().formatChunk(1, 3, 48000, 24).dataChunk({0, 0, 0});
     return files;
 }
 
