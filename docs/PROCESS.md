@@ -748,3 +748,14 @@ One block per session.
   6. fix (Security L3): the WAV reader rejects more than INT_MAX frames and more than 2 channels (the plugin is stereo; the fixtures are mono or stereo), one test each.
   7. docs: Code b as a note for P1, Code c as a known limit, and this session's results. Code a is already in the Live checks.
   - No security-reviewer: nothing in `.github/`, `scripts/`, dependencies or flags; the WAV reader is test-only. The reviewers are not run again (once per slice, done 2026-12-24).
+- Review fixes: done 2026-12-25 and 26 (af0fde1 to the docs commit after 5d56ef3). Notes:
+  - Code 2: S4 comment reworded (ea077ee).
+  - Code 1: S5 compares thread CPU time (346ebb5); 32.8 s in debug, passes.
+  - Code d (736f386, a fix, approved by the author on 2026-12-25 as option (a)): the test found a real bug. The gain is (1 - hold) x table + hold x held; capturing the held gain at every engage made it jump by hold x (1 - hold) x (table - held) when Freeze engaged again during a release: 2.2 dB in one sample, frozen at Space 1 (-4.0 dB) and released at Space 0 (+5.6 dB). The held gain is now captured only from rest (hold 0, where the gain in effect is the table's); engaging again keeps it. Step with the fix: -0.03 dB (tolerance 0.5 dB). Mutations, all killed: the code before the fix; the review's mutation (capture from the table) applied at every engage. The review's mutation on the new code alone survives as an equivalent mutant: from rest, the table and the gain in effect are the same.
+  - Security L1 (f6157a5): Freeze at Space 1, Shimmer 1, Octave + Fifth, Tone 0 and 1, noise at +12 dBFS, 30 s frozen: the output stays finite, no guard added. 27 s in debug, tagged `[slow]`. Not proven by a mutation (no mutant of today's code was planned for it).
+  - Security L3 (5d56ef3): the WAV reader rejects more than 2 channels (test, proven by removing the check). Deviation from the plan, reported to the author: no runtime check on the frame count, because it cannot fire (a 32-bit chunk size over 3-byte frames is below INT_MAX); a `static_assert` states it instead.
+  - Code b, note for P1 (slice 7): `std::pow` and `macro::wetGainDb` run on every sample in `nextWetSample`; real-time safe, avoidable CPU (once per block, or only when Space or Shimmer moves).
+  - Code c, known limit: a pad frozen for 10 minutes or more is not tested (float rounding at unity loop gain); B3 covers 60 s.
+  - Code a: no change; the bounce with Freeze on is in the Live checks.
+  - Full suite at the end: debug and rtsan 201 of 201, pluginval passed on both, 586 s (budget 15 min). The reviewers are not run again (once per slice).
+- Next: the author's Live listening (the transition dip, mainly at low Space; Freeze engage and release by ear, B4; a bounce with Freeze on), then /close-slice in a new session (the author invokes it).
