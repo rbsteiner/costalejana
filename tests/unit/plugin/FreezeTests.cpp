@@ -3,6 +3,7 @@
 #include "render/Signals.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
@@ -213,4 +214,62 @@ TEST_CASE("Freeze: engaging again during a release keeps the gain in effect", "[
         INFO("channel " << channel << ": level step " << stepDb << " dB over the first 1 ms");
         CHECK(std::abs(stepDb) < 0.5);
     }
+}
+
+TEST_CASE("Freeze: at extreme settings a frozen pad stays finite for 30 s",
+          "[plugin][freeze][slow]")
+{
+    // A frozen tank does not decay, so a NaN or Inf that got in would stay
+    // for ever. None can come from the input today (both entry points drop
+    // non-finite samples); this checks that none is made inside, at the
+    // settings that push the loop hardest (slice 5 review, Security L1).
+    constexpr double freezeAt = 1.0;
+    // At Space 1 the transition takes 2 s.
+    constexpr double frozenFrom = 3.0;
+    constexpr double frozenSeconds = 30.0;
+    const auto tone = GENERATE(0.0f, 1.0f);
+
+    // White noise at +12 dB over full scale until the pad is frozen, then
+    // silence: possible on a float bus, and loud enough to drive the loop
+    // saturation and the wet limiter.
+    auto input = costalejana::render::whiteNoise(sampleRate, frozenFrom + frozenSeconds, 20261226);
+    input.applyGain(std::pow(10.0f, 12.0f / 20.0f));
+    const auto silentFrom = static_cast<int>(frozenFrom * sampleRate);
+    for (int channel = 0; channel < input.getNumChannels(); ++channel)
+    {
+        input.clear(channel, silentFrom, input.getNumSamples() - silentFrom);
+    }
+
+    const auto output = costalejana::render::renderThroughProcessor(
+        input, {
+                   .sampleRate = sampleRate,
+                   .blockSizes = costalejana::render::BlockSizes::fixed(blockSize),
+                   .parameters =
+                       {
+                           {.id = "space", .value = 1.0f},
+                           {.id = "shimmer", .value = 1.0f},
+                           {.id = "tone", .value = tone},
+                           {.id = "mix", .value = 1.0f},
+                           {.id = "interval", .value = 2.0f},
+                       },
+                   .changes = {{.atSeconds = freezeAt, .id = "freeze", .value = 1.0f}},
+               });
+
+    int nonFinite = 0;
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        for (int sample = 0; sample < output.getNumSamples(); ++sample)
+        {
+            if (!std::isfinite(output.getSample(channel, sample)))
+            {
+                ++nonFinite;
+            }
+        }
+    }
+    INFO("Space 1, Shimmer 1, Tone "
+         << tone << ", Mix 1, Octave + Fifth; noise at +12 dBFS, Freeze "
+         << "on at " << freezeAt << " s, then " << frozenSeconds << " s frozen in silence");
+    CHECK(nonFinite == 0);
+    // A pad was still there at the end, so the check covered a live loop.
+    CHECK(peakFrom(output, frozenFrom + frozenSeconds - 1.0) > 1e-3f);
 }
