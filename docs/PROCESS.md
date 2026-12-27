@@ -535,6 +535,9 @@ A required step after slice 5 and before slice 6 (author, 2026-12-22; the order 
 - Checks: every file finite; every tail decays. D1 makes the 60 to 200 Hz band decay about 1.6x (a) and 2.3x (b) faster; the 1 to 2 kHz band also speeds up, about 5 % (a) and 10 to 20 % (b), so the B2 risk in the plan stands. D4 on the drone stays ducked all the time, as the plan expected.
 - Result pending the author's ear. Nothing chosen.
 
+### Waiting for the author
+- Listening to the 44 renders (start with `build/notes/exploration/roundD/index.md`, section "Read before listening"). Options per prototype: keep, drop, or another value; and for pre-delay or ducking, a control of its own or tied to an existing macro (plan). The agent makes no recommendation before the author's ear. Slice 6 block 1 waits for this (Slice 6 › Waiting for the author).
+
 ## Slice 4: Shimmer loop + loop chain
 
 - Date: 2026-12-22
@@ -789,3 +792,23 @@ One block per session.
   - 2026-12-24 (4789ba4..07e9878): 5 fixed (S5 on thread CPU time, the S4 comment, the re-engage test and its bug fix, the 30 s finiteness test, the WAV channel check); 2 accepted (infinite tail while frozen, Live caps it; a pad frozen for 10 minutes or more is untested); 1 deferred (`std::pow` and `wetGainDb` per sample, slice 7, P1).
   - 2026-12-27 (c16fd29..a594994, the review fixes, at the author's request): 0 fixed; 3 accepted (the exact zero hold test, checked: the smoother ends exactly on its target and the hold is clamped; the re-engage test's timing is not asserted, its mutation is recorded; the finiteness test has no level bound, as it claims); 2 deferred to a comment fix session before slice 6 (the held gain comment in nextWetSample; the orphan comment above threadCpuSeconds).
   - 2026-12-27 (comment fix session): the 2 deferred comments fixed (13ca1ab, 9f185b9). The prepareToPlay capture of the held gain is left out of the nextWetSample comment: SPEC 1.4 covers Freeze at prepare (author).
+
+## Slice 6: macros + dev mode (running notes)
+
+### Waiting for the author
+Draft plan (agent, 2026-12-27, written while the author was away). Not approved: no code is written until it is (CLAUDE.md, Workflow 2), and only one block per session (Workflow 7).
+
+Depends on round D: if a round D change is kept (pre-delay, ducking, a low-frequency decay ratio), it may bring new internal parameters (SPEC 2.3), and the DEV list follows 2.3. Recommendation: hear round D first, update 2.3, then start block 1.
+
+Proposed blocks (one per session):
+- Block 1, dev mode: the `COSTALEJANA_DEV_MODE` CMake option (off by default); one table of the internal parameters of SPEC 2.3 (ID, range, unit), from which the DEV host parameters are made; `dev_override` (macros or manual); in manual mode each internal value comes from its DEV parameter instead of `MacroCurves`. Tests: H4 (no `DEV` parameter in a build without the option), the DEV list matches 2.3, manual mode uses the DEV values, macros mode is bit-identical to a build without dev mode on the three fixtures.
+- Block 2, snapshots: a Snapshot control; writing happens on the message thread, polled from an atomic flag (a parameter callback can come on the audio thread under automation, so it must not even post a message there); JSON as in SPEC 2.5; sanitised file names; only the documented folder. Tests: the JSON content, file name sanitising, nothing written outside the folder, no file work on the audio thread (rtsan). The security reviewer runs before this block's first commit (it writes outside the repository).
+- Block 3 onwards, the author's: tuning sessions (SPEC 2.6), curve changes, auto gain recalibrated after a Space or Shimmer curve change, C3 by ear, reviewers, /close-slice.
+
+Open questions:
+1. Where the dev mode tests run. (a) A new `dev` preset (debug with the option on), in the full suite and as a fourth CI job: a clean separation, costs one more build (about the debug time locally, a new CI job under the 20-minute budget) and changes `.github/` and `scripts/test.sh` (security reviewer). (b) The debug preset builds the plugin code twice, once with the option: no new job, but the debug build time grows and the fast tier's 3-minute budget is at risk. Recommendation: (a).
+2. The snapshot label. The generic JUCE editor (SPEC 2.5) has no text field. (a) A label made from the user parameters (for example `space_050_shimmer_040`), plus the timestamp; the author renames the file if needed. (b) A small custom editor with a text field (SPEC 2.5 would change). Recommendation: (a).
+3. The snapshot folder: SPEC 2.5 gives `~/Music/Costalejana/snapshots/` only as an example. Recommendation: that folder, created on first use, written into SPEC 2.5 as the folder.
+4. How the Snapshot control is exposed: a DEV bool parameter that the host shows as a switch; turning it on takes one snapshot and it turns itself off. A host may record it as automation. Recommendation: accept that in dev mode only.
+5. Auto gain in manual mode: the gain table reads Space and Shimmer, which manual mode ignores for the sound. (a) Keep it from the user Space and Shimmer (the level may not match the sound); (b) bypass it in manual mode (0 dB); (c) a DEV parameter for it. Recommendation: (c) `int_wet_gain_db`, off the macros in manual mode, so tuning hears the gain it will set.
+6. Fixed values that 2.3 lists but the build holds constant (`int_size` at 0.65, `int_grain_size`, `int_mod_rate`, `int_hpf`, `int_saturation_drive`): exposed in dev mode like the rest, as 2.3 says (agent's reading). Confirm.
