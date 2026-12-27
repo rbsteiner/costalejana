@@ -268,7 +268,9 @@ dsp::FdnTank::StereoSample PluginProcessor::nextWetSample(float input) noexcept
     tank.write(gatedInput, reading.feedback);
 
     // Space and Shimmer are smoothed, so the gain follows them without a jump.
-    // While frozen it holds the gain the pad had when Freeze engaged.
+    // While frozen it holds the gain captured when Freeze first engaged from
+    // rest (hold 0); engaging again during a release keeps that gain
+    // (updateFreezeTarget).
     currentWetGainDb = (release * macro::wetGainDb(spaceNow, shimmerNow)) + (hold * heldWetGainDb);
     const auto autoGain = std::pow(10.0f, currentWetGainDb / 20.0f);
     return {
