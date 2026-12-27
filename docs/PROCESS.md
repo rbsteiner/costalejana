@@ -528,6 +528,13 @@ A required step after slice 5 and before slice 6 (author, 2026-12-22; the order 
 - If D1 and D4 are not enough (agent): the next question is whether the Space decay curve is too long in its middle, before adding more processing.
 - Consequences of the order (agent): Freeze (slice 5) bypasses the loop filters with a crossfade (SPEC 1.4); if D1 adds a decay filter on every line, Freeze must bypass it too and its tests are revisited. A static auto gain calibrated in slice 5 must be recalibrated if a round D change is kept, as after a curve change in slice 6.
 
+### Renders (agent, 2026-12-27, author away)
+- 44 files in `build/notes/exploration/roundD/` (git-ignored): `index.md` (setup, per-file loudness, peak and gain, what to read before listening), `metrics.json`, `variants.patch` (the scratchpad hooks, against a45aaa6) and `analyse.py` (loudness matching). D0 and the ten prototypes, both settings, `guitar_phrase.wav` and `volca_drone.wav`, through the whole processor (release build of a scratchpad copy of `src/`).
+- Details the plan left open, set by the agent for the prototype only: 20 s of silence after the input at the extreme setting, 10 s at the moderate one; D1 is a first-order low shelf in each line's feedback; D2 is a Butterworth high-pass after the Tone filter, before auto gain; D4 ducks the wet after the limiter, from no ducking at a dry envelope of -40 dBFS to full depth at -20 dBFS (set from the guitar phrase's envelope); D5a halves the Space diffusion coefficient.
+- Loudness matching: within each setting and input, every file at D0's integrated loudness (BS.1770-4), lowered only to keep every peak at or below -1 dBFS (it never had to be). The whole mix is scaled, dry included, so a ducked file comes back with a louder dry.
+- Checks: every file finite; every tail decays. D1 makes the 60 to 200 Hz band decay about 1.6x (a) and 2.3x (b) faster; the 1 to 2 kHz band also speeds up, about 5 % (a) and 10 to 20 % (b), so the B2 risk in the plan stands. D4 on the drone stays ducked all the time, as the plan expected.
+- Result pending the author's ear. Nothing chosen.
+
 ## Slice 4: Shimmer loop + loop chain
 
 - Date: 2026-12-22
