@@ -109,6 +109,8 @@ When Freeze releases, the steps reverse with the same transition time, and the p
 
 The dry signal is unaffected by Freeze: the musician can keep playing over the frozen pad.
 
+Freeze already on when the plugin is prepared (a set opened, an offline render) takes effect at once, without a transition, so it freezes an empty tank: the wet stays silent until Freeze is released. Freezing a sound in a render needs Freeze automated from off to on.
+
 ### 1.5 General requirements
 
 - **Sample rates:** 44.1 kHz to 96 kHz. All times defined in milliseconds or seconds, never in samples.
