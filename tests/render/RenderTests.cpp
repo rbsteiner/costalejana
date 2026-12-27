@@ -433,8 +433,6 @@ constexpr double tailSeconds = 12.0;
     };
 }
 
-// Shortest of several timings of the same render, to keep scheduler noise
-// out of the comparison.
 // CPU time of the calling thread, not wall time: the suite runs tests in
 // parallel, and load from the others would otherwise count against S5 (slice
 // 5 review). The render runs on this thread.
@@ -448,6 +446,8 @@ constexpr double tailSeconds = 12.0;
     return static_cast<double>(now.tv_sec) + (static_cast<double>(now.tv_nsec) / 1e9);
 }
 
+// Shortest of several timings of the same render, to keep scheduler noise
+// out of the comparison.
 [[nodiscard]] double fastestRenderSeconds(const juce::AudioBuffer<float>& input)
 {
     constexpr int runs = 5;
